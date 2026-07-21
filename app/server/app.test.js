@@ -17,7 +17,7 @@ afterEach(async () => {
   await Promise.all(cleanups.splice(0).map((cleanup) => cleanup()));
 });
 
-async function fixture(rooms = []) {
+async function fixture(rooms = [], options = {}) {
   const root = await mkdtemp(path.join(tmpdir(), "internal-chat-"));
   const staticDir = path.join(root, "dist");
   await import("node:fs/promises").then(({ mkdir }) =>
@@ -27,7 +27,7 @@ async function fixture(rooms = []) {
   await writeFile(path.join(staticDir, "assets", "app.js"), "console.log('app')");
   await writeFile(path.join(root, "secret.txt"), "do not expose");
 
-  const server = createAppServer({ staticDir, rooms });
+  const server = createAppServer({ staticDir, rooms, ...options });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
   cleanups.push(() => new Promise((resolve) => server.close(resolve)));
@@ -148,5 +148,44 @@ describe("signaling server", () => {
       roomId: "team",
       turns: [{ urls: "turn:test" }],
     });
+  });
+
+  it("adds temporary TURN credentials only after room authentication", async () => {
+    const passwordHash = createHash("md5").update("secret").digest("hex");
+    const getTurnIceServers = (peerId) => [
+      {
+        urls: ["turn:stun.sneezio.com:3478?transport=udp"],
+        username: `expires:${peerId}`,
+        credential: "temporary",
+      },
+    ];
+    const roomPort = await fixture(
+      [
+        {
+          roomId: "team",
+          pwd: passwordHash,
+          turns: [{ urls: "stun:stun.sneezio.com:3478" }],
+        },
+      ],
+      { getTurnIceServers },
+    );
+    const roomClient = await openClient(roomPort);
+
+    roomClient.socket.send(JSON.stringify({ type: "join", roomId: "team", password: "secret" }));
+    const registration = await roomClient.next("registered");
+
+    expect(registration.turns).toEqual([
+      { urls: "stun:stun.sneezio.com:3478" },
+      {
+        urls: ["turn:stun.sneezio.com:3478?transport=udp"],
+        username: `expires:${registration.id}`,
+        credential: "temporary",
+      },
+    ]);
+
+    const publicPort = await fixture([], { getTurnIceServers });
+    const publicClient = await openClient(publicPort);
+    publicClient.socket.send(JSON.stringify({ type: "join", roomId: null, password: "" }));
+    expect(await publicClient.next("registered")).toMatchObject({ turns: [] });
   });
 });

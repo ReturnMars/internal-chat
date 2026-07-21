@@ -71,7 +71,12 @@ function publicUsers(roomUsers) {
   return roomUsers.map(({ id, nickname }) => ({ id, nickname }));
 }
 
-export function createAppServer({ staticDir, rooms = [], trustProxy = false }) {
+export function createAppServer({
+  staticDir,
+  rooms = [],
+  trustProxy = false,
+  getTurnIceServers = () => [],
+}) {
   const root = path.resolve(staticDir);
   const indexPath = path.join(root, "index.html");
   const roomConfig = new Map(rooms.map((room) => [room.roomId, room]));
@@ -157,7 +162,7 @@ export function createAppServer({ staticDir, rooms = [], trustProxy = false }) {
           type: "registered",
           id: user.id,
           roomId: message.roomId,
-          turns: config?.turns ?? [],
+          turns: config ? [...config.turns, ...getTurnIceServers(user.id)] : [],
         });
         broadcastUsers();
         return;

@@ -22,6 +22,9 @@ services:
     environment:
       TRUST_PROXY: "1"
       ROOM_CONFIG: /app/config/room_pwd.json
+    env_file:
+      - path: /opt/fgdx/shared/turn.env
+        required: false
     volumes:
       - /opt/fgdx/shared/room_pwd.json:/app/config/room_pwd.json:ro
 
@@ -37,8 +40,13 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    ports:
-      - 3478:3478/udp
+    network_mode: host
+    env_file:
+      - path: /opt/fgdx/shared/turn.env
+        required: false
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - test -n "$$TURN_SHARED_SECRET" || { echo 'TURN_SHARED_SECRET 未配置' >&2; exit 1; }; exec /usr/local/bin/turnserver-unprivileged -c /etc/coturn/turnserver.conf --static-auth-secret="$$TURN_SHARED_SECRET"
     volumes:
       - /opt/fgdx/shared/turnserver.conf:/etc/coturn/turnserver.conf:ro
     deploy:
@@ -47,7 +55,7 @@ services:
           cpus: "0.25"
           memory: 64M
     healthcheck:
-      test: ["CMD", "turnutils_stunclient", "-p", "3478", "127.0.0.1"]
+      test: ["CMD", "turnutils_stunclient", "-p", "3478", "172.27.155.243"]
       interval: 30s
       timeout: 5s
       start_period: 5s

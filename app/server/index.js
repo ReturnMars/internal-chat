@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import { createAppServer } from "./app.js";
 import { loadRoomConfig } from "./config.js";
+import { createTurnIceServers } from "./turn.js";
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const port = Number(process.argv[2] ?? process.env.PORT ?? 8081);
@@ -14,10 +15,14 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535) {
 }
 
 const rooms = await loadRoomConfig(configPath);
+const getTurnIceServers = createTurnIceServers({
+  sharedSecret: process.env.TURN_SHARED_SECRET ?? "",
+});
 const server = createAppServer({
   staticDir: path.join(appRoot, "dist"),
   rooms,
   trustProxy: process.env.TRUST_PROXY === "1",
+  getTurnIceServers,
 });
 
 server.listen(port, "0.0.0.0", () => {

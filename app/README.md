@@ -53,3 +53,9 @@ IMAGE_TAG=1.0.3 docker compose up -d app --no-build
 将 `room_pwd.example.json` 复制为运行目录下的 `room_pwd.json`，或者用 `ROOM_CONFIG` 指定绝对路径。生产 Compose 固定读取 `/opt/fgdx/shared/room_pwd.json`，该文件不随版本发布覆盖。示例里的 MD5 是密码 `123456`，部署前必须替换；保留 MD5 仅为兼容旧配置，传输安全依赖 HTTPS/WSS。
 
 配置中 `roomId` 最长 32 个字符，`pwd` 是 32 位 MD5 十六进制摘要，`turns` 使用浏览器 `RTCIceServer` 格式。无配置文件时只启用默认频道。
+
+## 自建 TURN
+
+密码房间保留 `room_pwd.json` 中的自建 STUN，并追加服务端生成的 coturn 24 小时短期凭证；公开默认频道不下发 TURN。生产 Compose 从 `/opt/fgdx/shared/turn.env` 读取 `TURN_SHARED_SECRET`，该文件不得提交 Git。
+
+完整端口、部署和验证步骤见 [自建 TURN 接入](../docs/07-self-hosted-turn.md)。

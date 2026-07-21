@@ -1,5 +1,6 @@
 .DS_Store
 room_pwd.json
+turn.env
 **/node_modules
 /dist
 .pnpm-store/
