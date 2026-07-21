@@ -81,23 +81,23 @@
 
 ## 4. 色彩
 
-采用 **冷中性 + 单一功能蓝**。禁止暖珊瑚主色、彩色随机头像底、页面级渐变。
+与闲置市场（idle-market）品牌对齐：**Ink + Flow**，工具密度保留，Flow 作点缀与主操作色。
 
 | Token | Light | 用途 |
 | --- | --- | --- |
-| background | `#F5F5F7` | 页面底（Apple 系浅灰） |
+| ink | `#151B23` | 主文字、结构 |
+| flow | `#009F86` | 主按钮、焦点、进度、链接、就绪点缀 |
+| flow-soft | `#E6F7F3` | 轻 tint / accent 底 |
+| background | `#FAFBFB` | 页面底（极轻 Flow 径向） |
 | card / surface | `#FFFFFF` | 主工作区、侧栏、弹层 |
-| foreground | `#1D1D1F` | 主文字 |
-| muted-foreground | `#6E6E73` | 次要文字 |
-| border | `rgba(0,0,0,0.08)` | 分割线 |
-| primary | `#1D1D1F` | 主按钮、强调文字 |
-| primary-foreground | `#FFFFFF` | 主按钮字 |
-| accent / ring | `#0071E3` | 链接、焦点环、可选中态 |
-| success | `#34C759` | 已连接 |
-| warning | `#FF9F0A` | 连接中 |
-| destructive | `#FF3B30` | 失败 / 危险 |
+| muted-foreground | `#5C6770` | 次要文字 |
+| border | `rgba(21,27,35,0.09)` | 分割线 |
+| primary | Flow `#009F86` | 主按钮、本机气泡、进度条 |
+| ring / link | Flow | 焦点环、链接 |
+| warning | `#D97706` | 连接中 |
+| destructive | `#E11D48` | 失败 / 危险 |
 
-状态色 **只用于 6–8px 圆点与极少量文字**，不铺大面积 tint 背景。
+Logo：`src/assets/logo.svg`（Loop 标志，右上沿为 Flow 激活边）。状态色以小圆点与文案为主，避免大面积彩色底板。
 
 ---
 

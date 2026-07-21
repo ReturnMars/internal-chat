@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Loop">
+  <path
+    d="M16 16 L12 12 H8 L4 16 V16 L8 20 H12 L20 12 H24 L28 16 V16 L24 20 H20 Z"
+    fill="none"
+    stroke="#151B23"
+    stroke-width="3.2"
+    stroke-linecap="butt"
+    stroke-linejoin="miter"
+  />
+  <path d="M12 20 L20 12" fill="none" stroke="#151B23" stroke-width="3.2" stroke-linecap="butt"/>
+  <path d="M24 12 L28 16" fill="none" stroke="#009F86" stroke-width="3.2" stroke-linecap="butt"/>
+</svg>

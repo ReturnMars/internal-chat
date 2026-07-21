@@ -26,11 +26,11 @@ export function formatEta(remainingBytes: number, bytesPerSecond: number): strin
   return `${(seconds / 3600).toFixed(1)}h`;
 }
 
-/** Neutral tool avatar — no random brand colors. */
+/** Neutral avatar with brand-adjacent ink tones. */
 export function avatarTone(_id: string): { bg: string; fg: string } {
   return {
-    bg: "#e8e8ed",
-    fg: "#1d1d1f",
+    bg: "#e8f0ee",
+    fg: "#151b23",
   };
 }
 

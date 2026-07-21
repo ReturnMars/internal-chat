@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { AlertTriangle, RefreshCw, Users, X } from "@lucide/vue";
 
+import logoUrl from "@/assets/logo.svg";
 import ChatTranscript from "@/components/ChatTranscript.vue";
 import MessageComposer from "@/components/MessageComposer.vue";
 import OnlineUsers from "@/components/OnlineUsers.vue";
@@ -78,10 +79,17 @@ const connectedUsers = computed(() =>
 
 const readyCount = computed(() => connectedUsers.value.length);
 
+const statusTone = computed(() => {
+  if (!webRtcSupported || signaling.status.value === "disconnected") return "danger" as const;
+  if (signaling.status.value === "connected" && readyCount.value > 0) return "ok" as const;
+  if (signaling.status.value === "connected") return "idle" as const;
+  return "pending" as const;
+});
+
 const statusDot = computed(() => {
-  if (!webRtcSupported || signaling.status.value === "disconnected") return "bg-destructive";
-  if (signaling.status.value === "connected" && readyCount.value > 0) return "bg-success";
-  if (signaling.status.value === "connected") return "bg-muted-foreground/50";
+  if (statusTone.value === "danger") return "bg-destructive";
+  if (statusTone.value === "ok") return "bg-primary";
+  if (statusTone.value === "idle") return "bg-muted-foreground/50";
   return "bg-warning";
 });
 
@@ -214,11 +222,17 @@ onBeforeUnmount(() => {
       <!-- Single-row 48px toolbar -->
       <header class="flex h-12 shrink-0 items-center gap-3 border-b border-border px-4 sm:px-5">
         <div class="flex min-w-0 flex-1 items-center gap-3">
-          <h1 class="shrink-0 text-[13px] font-medium leading-5 tracking-tight">发个东西</h1>
+          <div class="flex shrink-0 items-center gap-2">
+            <img :src="logoUrl" alt="" class="size-5 shrink-0" width="20" height="20" />
+            <h1 class="text-[13px] font-medium leading-5 tracking-tight text-ink">发个东西</h1>
+          </div>
           <span class="hidden h-3 w-px shrink-0 bg-border sm:block" aria-hidden="true" />
           <div class="flex min-w-0 items-center gap-2 text-[12px] leading-4 text-muted-foreground">
             <span class="inline-flex items-center gap-1.5">
-              <span class="size-1.5 shrink-0 rounded-full" :class="statusDot" />
+              <span
+                class="size-1.5 shrink-0 rounded-full"
+                :class="statusTone === 'ok' ? 'brand-dot' : statusDot"
+              />
               <span class="tabular-nums">{{ statusLabel }}</span>
             </span>
             <span v-if="readyCount > 0" class="tabular-nums">· {{ readyCount }} 台就绪</span>
@@ -423,11 +437,7 @@ onBeforeUnmount(() => {
         <span class="tabular-nums"
           >{{ selectedRecipientIds.length }} / {{ connectedUsers.length }}</span
         >
-        <button
-          type="button"
-          class="text-[var(--link)] hover:underline"
-          @click="selectAllRecipients"
-        >
+        <button type="button" class="text-primary hover:underline" @click="selectAllRecipients">
           全选
         </button>
       </div>

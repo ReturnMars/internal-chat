@@ -41,86 +41,102 @@
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
   --color-link: var(--link);
+  --color-flow: var(--flow);
+  --color-ink: var(--ink);
   --radius-sm: calc(var(--radius) - 2px);
   --radius-md: var(--radius);
   --radius-lg: calc(var(--radius) + 2px);
   --radius-xl: calc(var(--radius) + 4px);
 }
 
-/* Tool UI: single white surface + system blue focus. See docs/04-visual-system.md */
+/*
+ * Brand aligned with idle-market:
+ *   Ink  #151B23  — text / structure
+ *   Flow #009F86  — teal activation (accent, primary actions, focus)
+ * Tool density retained; Flow used as 点缀 + primary CTA, not full-page wash.
+ */
 :root {
-  --radius: 0.375rem; /* 6px */
-  /* Canvas is white; subtle gray only for muted chips / hover */
-  --background: #ffffff;
-  --foreground: #1d1d1f;
+  --radius: 0.375rem;
+  --ink: #151b23;
+  --flow: #009f86;
+  --flow-soft: #e6f7f3;
+  --flow-muted: #c5ebe3;
+
+  --background: #fafbfb;
+  --foreground: #151b23;
   --card: #ffffff;
-  --card-foreground: #1d1d1f;
+  --card-foreground: #151b23;
   --popover: #ffffff;
-  --popover-foreground: #1d1d1f;
-  --primary: #1d1d1f;
+  --popover-foreground: #151b23;
+  /* Primary actions = Flow teal */
+  --primary: #009f86;
   --primary-foreground: #ffffff;
-  --secondary: #f5f5f7;
-  --secondary-foreground: #1d1d1f;
-  --muted: #f5f5f7;
-  --muted-foreground: #6e6e73;
-  --accent: #f5f5f7;
-  --accent-foreground: #1d1d1f;
-  --destructive: #ff3b30;
-  --border: rgb(0 0 0 / 9%);
-  --input: rgb(0 0 0 / 12%);
-  --ring: #0071e3;
-  --link: #0071e3;
-  --success: #34c759;
+  --secondary: #f0f4f3;
+  --secondary-foreground: #151b23;
+  --muted: #f0f4f3;
+  --muted-foreground: #5c6770;
+  --accent: #e6f7f3;
+  --accent-foreground: #067a68;
+  --destructive: #e11d48;
+  --border: rgb(21 27 35 / 9%);
+  --input: rgb(21 27 35 / 12%);
+  --ring: #009f86;
+  --link: #009f86;
+  --success: #009f86;
   --success-foreground: #ffffff;
-  --warning: #ff9f0a;
-  --warning-foreground: #1d1d1f;
-  --chart-1: #1d1d1f;
-  --chart-2: #34c759;
-  --chart-3: #0071e3;
-  --chart-4: #ff9f0a;
-  --chart-5: #6e6e73;
-  --sidebar: #fafafa;
-  --sidebar-foreground: #1d1d1f;
-  --sidebar-primary: #1d1d1f;
+  --warning: #d97706;
+  --warning-foreground: #151b23;
+  --chart-1: #009f86;
+  --chart-2: #151b23;
+  --chart-3: #0ea5e9;
+  --chart-4: #d97706;
+  --chart-5: #5c6770;
+  --sidebar: #f7f9f8;
+  --sidebar-foreground: #151b23;
+  --sidebar-primary: #009f86;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #f0f0f2;
-  --sidebar-accent-foreground: #1d1d1f;
-  --sidebar-border: rgb(0 0 0 / 9%);
-  --sidebar-ring: #0071e3;
+  --sidebar-accent: #e6f7f3;
+  --sidebar-accent-foreground: #067a68;
+  --sidebar-border: rgb(21 27 35 / 9%);
+  --sidebar-ring: #009f86;
 }
 
 .dark {
-  --background: #000000;
-  --foreground: #f5f5f7;
-  --card: #1c1c1e;
-  --card-foreground: #f5f5f7;
-  --popover: #1c1c1e;
-  --popover-foreground: #f5f5f7;
-  --primary: #f5f5f7;
-  --primary-foreground: #1d1d1f;
-  --secondary: #2c2c2e;
-  --secondary-foreground: #f5f5f7;
-  --muted: #2c2c2e;
-  --muted-foreground: #98989d;
-  --accent: #2c2c2e;
-  --accent-foreground: #f5f5f7;
-  --destructive: #ff453a;
+  --ink: #f5f7f8;
+  --flow: #2dd4bf;
+  --flow-soft: #0f2a26;
+  --flow-muted: #134e48;
+  --background: #0c0f12;
+  --foreground: #f5f7f8;
+  --card: #151b23;
+  --card-foreground: #f5f7f8;
+  --popover: #151b23;
+  --popover-foreground: #f5f7f8;
+  --primary: #2dd4bf;
+  --primary-foreground: #0c0f12;
+  --secondary: #1c242e;
+  --secondary-foreground: #f5f7f8;
+  --muted: #1c242e;
+  --muted-foreground: #94a3b0;
+  --accent: #134e48;
+  --accent-foreground: #99f6e4;
+  --destructive: #fb7185;
   --border: rgb(255 255 255 / 10%);
   --input: rgb(255 255 255 / 12%);
-  --ring: #0a84ff;
-  --link: #0a84ff;
-  --success: #30d158;
-  --success-foreground: #000000;
-  --warning: #ffd60a;
-  --warning-foreground: #1d1d1f;
-  --sidebar: #1c1c1e;
-  --sidebar-foreground: #f5f5f7;
-  --sidebar-primary: #f5f5f7;
-  --sidebar-primary-foreground: #1d1d1f;
-  --sidebar-accent: #2c2c2e;
-  --sidebar-accent-foreground: #f5f5f7;
+  --ring: #2dd4bf;
+  --link: #2dd4bf;
+  --success: #2dd4bf;
+  --success-foreground: #0c0f12;
+  --warning: #fbbf24;
+  --warning-foreground: #0c0f12;
+  --sidebar: #12171e;
+  --sidebar-foreground: #f5f7f8;
+  --sidebar-primary: #2dd4bf;
+  --sidebar-primary-foreground: #0c0f12;
+  --sidebar-accent: #134e48;
+  --sidebar-accent-foreground: #99f6e4;
   --sidebar-border: rgb(255 255 255 / 10%);
-  --sidebar-ring: #0a84ff;
+  --sidebar-ring: #2dd4bf;
 }
 
 @layer base {
@@ -140,10 +156,22 @@
     font-size: 13px;
     line-height: 20px;
     letter-spacing: -0.01em;
+    background-image: radial-gradient(
+      900px 280px at 0% -5%,
+      color-mix(in srgb, var(--flow) 7%, transparent),
+      transparent 55%
+    );
+    background-attachment: fixed;
   }
 
   ::selection {
-    background: color-mix(in srgb, var(--ring) 22%, transparent);
+    background: color-mix(in srgb, var(--flow) 22%, transparent);
+    color: var(--ink);
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--flow);
   }
 }
 
@@ -157,6 +185,14 @@
 
   .scrollbar-thin {
     scrollbar-width: thin;
-    scrollbar-color: rgb(0 0 0 / 15%) transparent;
+    scrollbar-color: color-mix(in srgb, var(--ink) 18%, transparent) transparent;
+  }
+
+  .brand-dot {
+    width: 0.375rem;
+    height: 0.375rem;
+    border-radius: 9999px;
+    background: var(--flow);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--flow) 18%, transparent);
   }
 }

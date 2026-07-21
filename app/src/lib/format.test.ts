@@ -18,7 +18,7 @@ describe("format", () => {
 
   it("uses neutral avatar tone and initials", () => {
     expect(avatarTone("abc")).toEqual(avatarTone("xyz"));
-    expect(avatarTone("abc").bg).toBe("#e8e8ed");
+    expect(avatarTone("abc").bg).toBe("#e8f0ee");
     expect(initials("MacBook")).toBe("M");
     expect(initials("小明")).toBe("小");
     expect(initials("")).toBe("?");

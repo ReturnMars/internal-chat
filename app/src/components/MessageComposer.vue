@@ -30,7 +30,7 @@ function onKeydown(event: KeyboardEvent) {
   <div class="shrink-0 border-t border-border bg-card px-4 py-2.5 sm:px-6">
     <div class="mx-auto max-w-[680px]">
       <div
-        class="flex items-end gap-1 rounded-md border border-border bg-card p-1 transition-[border-color,box-shadow] focus-within:border-[var(--link)] focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--link)_14%,transparent)]"
+        class="flex items-end gap-1 rounded-md border border-border bg-card p-1 transition-[border-color,box-shadow] focus-within:border-primary focus-within:shadow-[0_0_0_3px_color-mix(in_srgb,var(--flow)_16%,transparent)]"
         @paste="emit('paste', $event)"
       >
         <Button

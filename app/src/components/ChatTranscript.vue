@@ -81,7 +81,7 @@ function statusClass(status: FileTransferStatus) {
     case "cancelled":
       return "text-destructive";
     case "transferring":
-      return "text-[var(--link)]";
+      return "text-primary";
     default:
       return "text-muted-foreground";
   }
@@ -123,9 +123,9 @@ function percent(message: Extract<ChatItem, { kind: "file" }>) {
           </div>
           <p
             v-if="(readyCount ?? 0) > 0"
-            class="mt-5 inline-flex h-7 items-center gap-1.5 rounded-full border border-border px-2.5 text-[12px] leading-4 text-foreground"
+            class="mt-5 inline-flex h-7 items-center gap-1.5 rounded-full border border-primary/20 bg-accent px-2.5 text-[12px] leading-4 text-accent-foreground"
           >
-            <span class="size-1.5 rounded-full bg-success" />
+            <span class="brand-dot" />
             {{ readyCount }} 台就绪，可直接发送
           </p>
         </div>
@@ -169,9 +169,7 @@ function percent(message: Extract<ChatItem, { kind: "file" }>) {
                     rel="noopener noreferrer"
                     class="underline underline-offset-2"
                     :class="
-                      message.own
-                        ? 'decoration-white/40'
-                        : 'text-[var(--link)] decoration-[var(--link)]/40'
+                      message.own ? 'decoration-white/40' : 'text-primary decoration-primary/40'
                     "
                     >{{ token.value }}</a
                   >
@@ -258,7 +256,7 @@ function percent(message: Extract<ChatItem, { kind: "file" }>) {
                 >
                   <div class="h-1 w-full overflow-hidden rounded-full bg-muted">
                     <div
-                      class="h-full rounded-full bg-[var(--link)] transition-[width] duration-150 ease-linear"
+                      class="h-full rounded-full bg-primary transition-[width] duration-150 ease-linear"
                       :class="message.status === 'waiting' ? 'animate-pulse w-1/5' : ''"
                       :style="
                         message.status === 'transferring'
