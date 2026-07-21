@@ -1,0 +1,13 @@
+[
+  {
+    "roomId": "team",
+    "pwd": "e10adc3949ba59abbe56e057f20f883e",
+    "turns": [
+      {
+        "urls": ["turn:turn.example.com:3478"],
+        "username": "username",
+        "credential": "credential"
+      }
+    ]
+  }
+]

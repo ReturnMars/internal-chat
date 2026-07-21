@@ -1,0 +1,45 @@
+# 新版应用
+
+Vue 前端、Node.js 静态资源与 WebSocket 信令服务位于同一个包内。文字和文件由浏览器间的 WebRTC DataChannel 传输，Node 服务不保存聊天内容和文件。
+
+## 本地开发
+
+要求 Node.js 22.18+，并已安装 Vite+ 的 `vp` 命令。
+
+```bash
+vp install
+```
+
+分别启动信令服务与前端开发服务器：
+
+```bash
+vp run dev:server
+vp dev
+```
+
+前端开发服务器会把 `/ws` 代理到 `127.0.0.1:8081`。
+
+## 检查与构建
+
+```bash
+vp check
+vp test --run
+vp build
+```
+
+## 生产运行
+
+先构建，再由 Node.js 同端口提供 `dist/` 与 `/ws`：
+
+```bash
+vp build
+vp run start -- 8081
+```
+
+默认端口是 `8081`。也可以通过 `PORT` 指定端口；只有部署在可信反向代理之后时才设置 `TRUST_PROXY=1`。公网必须在网关启用 HTTPS/WSS。
+
+## 房间配置
+
+将 `room_pwd.example.json` 复制为运行目录下的 `room_pwd.json`，或者用 `ROOM_CONFIG` 指定绝对路径。示例里的 MD5 是密码 `123456`，部署前必须替换；保留 MD5 仅为兼容旧配置，传输安全依赖 HTTPS/WSS。
+
+配置中 `roomId` 最长 32 个字符，`pwd` 是 32 位 MD5 十六进制摘要，`turns` 使用浏览器 `RTCIceServer` 格式。无配置文件时只启用默认频道。
