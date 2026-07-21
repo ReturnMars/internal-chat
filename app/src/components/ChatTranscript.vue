@@ -4,6 +4,7 @@ import { Check, Copy, Download, FileText, Image as ImageIcon, RotateCcw, X } fro
 
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ChatItem, FileTransferStatus } from "@/composables/usePeers";
 import { formatBytes, formatClock, formatSpeed } from "@/lib/format";
 import { linkify } from "@/lib/linkify";
@@ -297,28 +298,52 @@ function canResendMessage(message: Extract<ChatItem, { kind: "file" }>) {
                       <X class="size-3.5" />
                       取消
                     </Button>
+
+                    <!-- Success: download primary, resend secondary (icon + tooltip) -->
+                    <template v-else-if="message.status === 'done' && message.url">
+                      <TooltipProvider :delay-duration="300">
+                        <Tooltip>
+                          <TooltipTrigger as-child>
+                            <Button
+                              variant="outline"
+                              size="icon-sm"
+                              as="a"
+                              :href="message.url"
+                              :download="message.name"
+                              class="size-8"
+                            >
+                              <Download class="size-4" />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent side="top">下载</TooltipContent>
+                        </Tooltip>
+                        <Tooltip v-if="canResendMessage(message)">
+                          <TooltipTrigger as-child>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              class="size-8 text-muted-foreground"
+                              @click="emit('resend', message.id)"
+                            >
+                              <RotateCcw class="size-3.5" />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent side="top">再次发送</TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
+                    </template>
+
+                    <!-- Non-success own files: only resend -->
                     <Button
                       v-else-if="canResendMessage(message)"
                       variant="outline"
                       size="sm"
                       class="h-7 px-2 text-[12px]"
-                      title="发送给当前就绪设备"
+                      title="再次发送"
                       @click="emit('resend', message.id)"
                     >
                       <RotateCcw class="size-3.5" />
                       再发
-                    </Button>
-                    <Button
-                      v-if="message.url && message.status === 'done'"
-                      variant="ghost"
-                      size="icon-sm"
-                      as="a"
-                      :href="message.url"
-                      :download="message.name"
-                      title="下载"
-                      class="size-7"
-                    >
-                      <Download class="size-3.5" />
                     </Button>
                   </div>
                 </div>
