@@ -441,29 +441,37 @@ onBeforeUnmount(() => {
   </Dialog>
 
   <Dialog v-model:open="recipientDialogOpen">
-    <DialogContent class="gap-4 rounded-lg sm:max-w-sm">
-      <DialogHeader class="gap-1.5 space-y-0">
+    <DialogContent class="gap-3 rounded-lg sm:max-w-sm sm:gap-4">
+      <DialogHeader class="gap-1.5 space-y-0 pr-6 text-left">
         <DialogTitle class="text-[15px] font-medium leading-[22px]">选择接收设备</DialogTitle>
-        <DialogDescription class="truncate text-[13px] leading-5">
+        <DialogDescription class="min-w-0 break-all text-[13px] leading-5 text-muted-foreground">
           {{ pendingFile?.name }}
-          <span v-if="pendingFile"> · {{ formatBytes(pendingFile.size) }}</span>
+          <span v-if="pendingFile" class="whitespace-nowrap">
+            · {{ formatBytes(pendingFile.size) }}</span
+          >
         </DialogDescription>
       </DialogHeader>
       <div
-        class="flex h-5 items-center justify-between text-[12px] leading-4 text-muted-foreground"
+        class="flex h-5 items-center justify-between gap-2 text-[12px] leading-4 text-muted-foreground"
       >
         <span class="tabular-nums"
           >{{ selectedRecipientIds.length }} / {{ connectedUsers.length }}</span
         >
-        <button type="button" class="text-primary hover:underline" @click="selectAllRecipients">
+        <button
+          type="button"
+          class="shrink-0 text-primary hover:underline"
+          @click="selectAllRecipients"
+        >
           全选
         </button>
       </div>
-      <div class="max-h-64 space-y-1 overflow-y-auto scrollbar-thin">
+      <div
+        class="max-h-[min(16rem,40vh)] min-w-0 space-y-1 overflow-y-auto overflow-x-hidden scrollbar-thin"
+      >
         <label
           v-for="user in connectedUsers"
           :key="user.id"
-          class="flex min-h-11 cursor-pointer items-center gap-3 border border-transparent px-2 hover:bg-muted has-[[data-state=checked]]:border-border has-[[data-state=checked]]:bg-muted"
+          class="flex min-h-11 min-w-0 cursor-pointer items-center gap-3 rounded-md border border-transparent px-2 hover:bg-muted has-[[data-state=checked]]:border-border has-[[data-state=checked]]:bg-muted"
         >
           <Checkbox
             :model-value="selectedRecipientIds.includes(user.id)"
@@ -474,12 +482,17 @@ onBeforeUnmount(() => {
           </span>
         </label>
       </div>
+      <!-- col-reverse: primary (发送) appears above 取消 on mobile; row: 取消 then 发送 on desktop -->
       <DialogFooter class="gap-2">
-        <Button variant="outline" class="h-8 text-[13px]" @click="recipientDialogOpen = false"
-          >取消</Button
-        >
         <Button
-          class="h-8 text-[13px]"
+          variant="outline"
+          class="h-10 w-full text-[13px] sm:h-8 sm:w-auto"
+          @click="recipientDialogOpen = false"
+        >
+          取消
+        </Button>
+        <Button
+          class="h-10 w-full text-[13px] sm:h-8 sm:w-auto"
           :disabled="selectedRecipientIds.length === 0"
           @click="confirmFileSend"
         >
