@@ -25,19 +25,21 @@ const sizeClass = computed(() => {
   return "size-8 text-[12px]";
 });
 
+const isReady = computed(() => props.status === "me" || props.status === "connected");
+
 const dotClass = computed(() => {
   switch (props.status) {
     case "me":
     case "connected":
-      return "bg-success";
+      return "status-dot-ready";
     case "failed":
-      return "bg-destructive";
+      return "size-2 bg-destructive";
     case "connecting":
-      return "bg-warning";
+      return "size-2 bg-warning animate-pulse";
     case "waiting":
-      return "bg-muted-foreground/40";
+      return "size-2 bg-muted-foreground/40";
     default:
-      return "bg-muted-foreground/40";
+      return "size-2 bg-muted-foreground/40";
   }
 });
 </script>
@@ -53,8 +55,9 @@ const dotClass = computed(() => {
     </div>
     <span
       v-if="status !== 'none'"
-      class="absolute -bottom-px -right-px size-2 rounded-full ring-2 ring-card"
+      class="absolute -bottom-px -right-px rounded-full ring-2 ring-card"
       :class="dotClass"
+      :title="isReady ? '就绪' : undefined"
     />
   </div>
 </template>

@@ -230,8 +230,8 @@ onBeforeUnmount(() => {
           <div class="flex min-w-0 items-center gap-2 text-[12px] leading-4 text-muted-foreground">
             <span class="inline-flex items-center gap-1.5">
               <span
-                class="size-1.5 shrink-0 rounded-full"
-                :class="statusTone === 'ok' ? 'brand-dot' : statusDot"
+                class="shrink-0 rounded-full"
+                :class="statusTone === 'ok' ? 'brand-dot' : ['size-1.5', statusDot]"
               />
               <span class="tabular-nums">{{ statusLabel }}</span>
             </span>
