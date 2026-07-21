@@ -1,9 +1,22 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { Paperclip, Pencil, Send, Users, Wifi, WifiOff, X } from "@lucide/vue";
+import {
+  AlertTriangle,
+  KeyRound,
+  Pencil,
+  RefreshCw,
+  ShieldCheck,
+  Users,
+  Wifi,
+  WifiOff,
+  X,
+} from "@lucide/vue";
 
 import ChatTranscript from "@/components/ChatTranscript.vue";
+import MessageComposer from "@/components/MessageComposer.vue";
 import OnlineUsers from "@/components/OnlineUsers.vue";
+import TransferDock from "@/components/TransferDock.vue";
+import UserAvatar from "@/components/UserAvatar.vue";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -15,10 +28,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Progress } from "@/components/ui/progress";
-import { Textarea } from "@/components/ui/textarea";
 import { usePeers } from "@/composables/usePeers";
 import { useSignaling } from "@/composables/useSignaling";
+import { formatBytes } from "@/lib/format";
 
 const signaling = useSignaling();
 const {
@@ -72,21 +84,22 @@ const statusLabel = computed(() => {
   return "连接已断开";
 });
 
-const progressPercent = computed(() => {
-  if (!transfer.value?.total) return 0;
-  return Math.round((transfer.value.sent / transfer.value.total) * 100);
-});
-
-const receivePercent = computed(() => {
-  if (!incomingProgress.value?.total) return 0;
-  return Math.round((incomingProgress.value.received / incomingProgress.value.total) * 100);
-});
-
 const connectedUsers = computed(() =>
   signaling.users.value.filter(
     (user) => user.id !== signaling.meId.value && connectedIds.value.includes(user.id),
   ),
 );
+
+const readyCount = computed(() => connectedUsers.value.length);
+
+const statusTone = computed(() => {
+  if (!webRtcSupported || signaling.status.value === "disconnected") {
+    return "danger" as const;
+  }
+  if (signaling.status.value === "connected" && readyCount.value > 0) return "ok" as const;
+  if (signaling.status.value === "connected") return "idle" as const;
+  return "pending" as const;
+});
 
 function displayName(id: string) {
   const user = signaling.users.value.find((candidate) => candidate.id === id);
@@ -111,12 +124,6 @@ function submitMessage() {
   message.value = "";
 }
 
-function onMessageKeydown(event: KeyboardEvent) {
-  if (event.key !== "Enter" || event.shiftKey || event.ctrlKey || event.metaKey) return;
-  event.preventDefault();
-  submitMessage();
-}
-
 function saveNickname() {
   const value = [...nicknameDraft.value.trim()].slice(0, 10).join("");
   if (!value) return;
@@ -126,11 +133,16 @@ function saveNickname() {
   nicknameOpen.value = false;
 }
 
+function openNickname() {
+  nicknameDraft.value = nickname.value;
+  nicknameOpen.value = true;
+}
+
 function chooseFile(file: File | undefined) {
   if (!file) return;
   uiError.value = null;
   if (connectedUsers.value.length === 0) {
-    uiError.value = "还没有已连接的接收设备";
+    uiError.value = "还没有已连接的接收设备，请等右侧设备显示「可发送」后再试。";
     return;
   }
   pendingFile.value = file;
@@ -164,6 +176,10 @@ function toggleRecipient(id: string, selected: boolean) {
   if (selected) selectedRecipientIds.value = [...new Set([...selectedRecipientIds.value, id])];
   else
     selectedRecipientIds.value = selectedRecipientIds.value.filter((candidate) => candidate !== id);
+}
+
+function selectAllRecipients() {
+  selectedRecipientIds.value = connectedUsers.value.map((user) => user.id);
 }
 
 async function confirmFileSend() {
@@ -204,112 +220,163 @@ onBeforeUnmount(() => {
 
 <template>
   <main
-    class="relative flex h-dvh min-h-[32rem] overflow-hidden bg-background"
+    class="relative flex h-dvh min-h-[32rem] overflow-hidden"
     @dragenter.prevent="dragging = true"
     @dragover.prevent
     @dragleave.self="dragging = false"
     @drop.prevent="onDrop"
   >
     <section class="flex min-w-0 flex-1 flex-col">
+      <!-- Header -->
       <header
-        class="flex h-16 shrink-0 items-center gap-3 border-b bg-background/90 px-4 backdrop-blur sm:px-6"
+        class="flex h-[4.25rem] shrink-0 items-center gap-3 border-b border-border/70 bg-card/75 px-3 backdrop-blur-xl sm:px-5"
       >
-        <div
-          class="grid size-9 place-items-center rounded-xl bg-primary text-sm font-semibold text-primary-foreground"
-        >
-          发
-        </div>
-        <div class="min-w-0 flex-1">
-          <h1 class="truncate text-sm font-semibold sm:text-base">发个东西</h1>
-          <div class="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Wifi v-if="signaling.status.value === 'connected'" class="size-3.5 text-emerald-500" />
-            <WifiOff v-else class="size-3.5" />
-            <span>{{ statusLabel }}</span>
-            <span v-if="roomId">· 房间 {{ roomId }}</span>
+        <div class="flex min-w-0 flex-1 items-center gap-3">
+          <div
+            class="grid size-10 shrink-0 place-items-center rounded-2xl bg-primary text-sm font-bold text-primary-foreground shadow-md shadow-primary/25"
+          >
+            发
+          </div>
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 class="truncate text-base font-semibold tracking-tight">发个东西</h1>
+              <span
+                v-if="roomId"
+                class="hidden max-w-[10rem] truncate rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-secondary-foreground sm:inline"
+                :title="roomId"
+              >
+                房间 {{ roomId }}
+              </span>
+            </div>
+            <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+              <span
+                class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium"
+                :class="{
+                  'bg-success/12 text-success': statusTone === 'ok',
+                  'bg-primary/10 text-primary': statusTone === 'idle',
+                  'bg-warning/20 text-warning-foreground': statusTone === 'pending',
+                  'bg-destructive/10 text-destructive': statusTone === 'danger',
+                }"
+              >
+                <Wifi v-if="signaling.status.value === 'connected'" class="size-3" />
+                <WifiOff v-else class="size-3" />
+                {{ statusLabel }}
+              </span>
+              <span v-if="readyCount > 0" class="text-success"> · {{ readyCount }} 台可发送</span>
+              <span v-else-if="signaling.status.value === 'connected'" class="hidden sm:inline">
+                · 等待设备
+              </span>
+            </div>
           </div>
         </div>
-        <Button
-          v-if="signaling.status.value === 'disconnected' && webRtcSupported"
-          variant="outline"
-          size="sm"
-          @click="retry"
-        >
-          重连
-        </Button>
-        <Button variant="ghost" size="icon" title="设置昵称" @click="nicknameOpen = true">
-          <Pencil class="size-4" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          class="lg:hidden"
-          title="在线设备"
-          @click="usersOpen = true"
-        >
-          <Users class="size-5" />
-        </Button>
+
+        <div class="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <Button
+            v-if="signaling.status.value === 'disconnected' && webRtcSupported"
+            variant="outline"
+            size="sm"
+            class="hidden sm:inline-flex"
+            @click="retry"
+          >
+            <RefreshCw class="size-3.5" />
+            重连
+          </Button>
+          <Button
+            v-else-if="signaling.status.value === 'disconnected' && webRtcSupported"
+            variant="outline"
+            size="icon-sm"
+            title="重连"
+            @click="retry"
+          >
+            <RefreshCw class="size-3.5" />
+          </Button>
+
+          <button
+            type="button"
+            class="hidden items-center gap-2 rounded-full border border-border/80 bg-background/80 py-1 pl-1 pr-3 text-left transition hover:bg-accent sm:inline-flex"
+            title="设置昵称"
+            @click="openNickname"
+          >
+            <UserAvatar
+              :id="signaling.meId.value || 'me'"
+              :name="nickname || '未命名'"
+              size="sm"
+              status="me"
+            />
+            <span class="max-w-24 truncate text-xs font-medium">
+              {{ nickname || "设置昵称" }}
+            </span>
+            <Pencil class="size-3 text-muted-foreground" />
+          </button>
+          <Button
+            variant="ghost"
+            size="icon"
+            class="sm:hidden"
+            title="设置昵称"
+            @click="openNickname"
+          >
+            <Pencil class="size-4" />
+          </Button>
+
+          <Button
+            variant="outline"
+            size="icon"
+            class="relative lg:hidden"
+            title="在线设备"
+            @click="usersOpen = true"
+          >
+            <Users class="size-4" />
+            <span
+              v-if="readyCount > 0"
+              class="absolute -right-1 -top-1 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground"
+            >
+              {{ readyCount }}
+            </span>
+          </Button>
+        </div>
       </header>
 
+      <!-- Alerts -->
       <div
         v-if="!webRtcSupported"
-        class="border-b bg-destructive/10 px-4 py-2 text-center text-sm text-destructive"
+        class="flex items-center justify-center gap-2 border-b border-destructive/20 bg-destructive/10 px-4 py-2.5 text-center text-sm text-destructive"
       >
+        <AlertTriangle class="size-4 shrink-0" />
         当前浏览器不支持 WebRTC，请使用最新版 Chrome、Edge、Firefox 或 Safari。
       </div>
       <button
         v-if="uiError"
         type="button"
-        class="flex items-center justify-center gap-2 border-b bg-amber-50 px-4 py-2 text-sm text-amber-900"
+        class="flex items-center justify-center gap-2 border-b border-warning/30 bg-warning/15 px-4 py-2.5 text-sm text-warning-foreground transition hover:bg-warning/20"
         @click="uiError = null"
       >
-        {{ uiError }} <X class="size-3.5" />
+        <AlertTriangle class="size-3.5 shrink-0" />
+        <span>{{ uiError }}</span>
+        <X class="size-3.5 shrink-0 opacity-70" />
       </button>
 
-      <ChatTranscript :messages="messages" :display-name="displayName" />
+      <ChatTranscript :messages="messages" :display-name="displayName" :ready-count="readyCount" />
 
-      <div class="shrink-0 border-t bg-background px-3 py-3 sm:px-6 sm:py-4" @paste="onPaste">
-        <div
-          class="mx-auto flex max-w-4xl items-end gap-2 rounded-2xl border bg-card p-2 shadow-sm focus-within:ring-2 focus-within:ring-ring/30"
-        >
-          <input ref="fileInput" type="file" class="hidden" @change="onFileChange" />
-          <Button
-            variant="ghost"
-            size="icon"
-            title="发送文件"
-            :disabled="connectedIds.length === 0"
-            @click="fileInput?.click()"
-          >
-            <Paperclip class="size-5" />
-          </Button>
-          <Textarea
-            v-model="message"
-            class="max-h-36 min-h-10 resize-none border-0 px-2 py-2 shadow-none focus-visible:ring-0"
-            placeholder="输入消息，Enter 发送，Shift + Enter 换行"
-            :disabled="signaling.status.value !== 'connected'"
-            @keydown="onMessageKeydown"
-          />
-          <Button
-            size="icon"
-            title="发送消息"
-            :disabled="!message.trim() || connectedIds.length === 0"
-            @click="submitMessage"
-          >
-            <Send class="size-4" />
-          </Button>
-        </div>
-        <p class="mx-auto mt-2 max-w-4xl px-1 text-xs text-muted-foreground">
-          可拖入文件或粘贴剪贴板图片；内容通过 WebRTC 传输。
-        </p>
-      </div>
+      <input ref="fileInput" type="file" class="hidden" @change="onFileChange" />
+      <MessageComposer
+        v-model="message"
+        :disabled="signaling.status.value !== 'connected'"
+        :can-send="connectedIds.length > 0"
+        :ready-count="readyCount"
+        @send="submitMessage"
+        @attach="fileInput?.click()"
+        @paste="onPaste"
+      />
     </section>
 
+    <!-- Mobile drawer backdrop -->
     <div
-      class="fixed inset-0 z-30 bg-black/35 transition-opacity lg:hidden"
+      class="fixed inset-0 z-30 bg-black/40 transition-opacity lg:hidden"
       :class="usersOpen ? 'opacity-100' : 'pointer-events-none opacity-0'"
       @click="usersOpen = false"
     />
     <div
-      class="fixed inset-y-0 right-0 z-40 transition-transform lg:static lg:z-auto lg:translate-x-0"
+      class="fixed inset-y-0 right-0 z-40 transition-transform duration-300 ease-out lg:static lg:z-auto lg:translate-x-0"
       :class="usersOpen ? 'translate-x-0' : 'translate-x-full'"
     >
       <Button
@@ -325,133 +392,189 @@ onBeforeUnmount(() => {
         :users="signaling.users.value"
         :me-id="signaling.meId.value"
         :peer-states="peerStates"
+        :nickname="nickname"
       />
     </div>
 
+    <!-- Drag overlay -->
     <div
       v-if="dragging"
-      class="pointer-events-none absolute inset-3 z-50 grid place-items-center rounded-3xl border-2 border-dashed border-primary bg-background/90 backdrop-blur"
+      class="pointer-events-none absolute inset-3 z-50 grid place-items-center rounded-3xl border-2 border-dashed border-primary bg-primary/8 backdrop-blur-sm"
     >
       <div class="text-center">
-        <Paperclip class="mx-auto mb-3 size-8" />
+        <div
+          class="mx-auto mb-4 grid size-16 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-lg shadow-primary/30"
+        >
+          <span class="text-2xl font-bold">+</span>
+        </div>
         <p class="text-lg font-semibold">松开发送文件</p>
+        <p class="mt-1 text-sm text-muted-foreground">
+          {{ readyCount > 0 ? `将发给 ${readyCount} 台可接收设备` : "需要至少一台已连接设备" }}
+        </p>
       </div>
     </div>
+
+    <!-- Transfer docks (non-blocking) -->
+    <TransferDock
+      v-if="transfer"
+      mode="send"
+      :name="transfer.name"
+      :peer-label="displayName(transfer.peerId)"
+      :current="transfer.sent"
+      :total="transfer.total"
+      cancellable
+      @cancel="cancelTransfer"
+    />
+    <TransferDock
+      v-else-if="incomingProgress"
+      mode="receive"
+      name="正在接收文件…"
+      :peer-label="displayName(incomingProgress.peerId)"
+      :current="incomingProgress.received"
+      :total="incomingProgress.total"
+    />
   </main>
 
+  <!-- Room password -->
   <Dialog
     :open="roomPasswordOpen"
     @update:open="(open) => (!open && !roomId ? (roomPasswordOpen = false) : undefined)"
   >
-    <DialogContent>
-      <DialogHeader>
-        <DialogTitle>进入房间 {{ roomId }}</DialogTitle>
-        <DialogDescription
-          >请输入房间密码。密码只用于本次连接，不会保存在浏览器中。</DialogDescription
+    <DialogContent class="gap-5 rounded-2xl sm:max-w-md" :show-close-button="!roomId">
+      <DialogHeader class="space-y-3">
+        <div
+          class="mx-auto grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary sm:mx-0"
         >
+          <KeyRound class="size-5" />
+        </div>
+        <DialogTitle class="text-center sm:text-left">进入房间 {{ roomId }}</DialogTitle>
+        <DialogDescription class="text-center sm:text-left">
+          请输入房间密码。密码只用于本次连接，不会保存在浏览器中。
+        </DialogDescription>
       </DialogHeader>
       <Input
         v-model="password"
         type="password"
         autocomplete="current-password"
         placeholder="房间密码"
+        class="h-11 rounded-xl"
         @keyup.enter="connect"
       />
       <p v-if="passwordError" class="text-sm text-destructive">密码错误或房间不存在，请重试。</p>
       <DialogFooter>
-        <Button :disabled="!password" @click="connect">进入房间</Button>
+        <Button class="w-full sm:w-auto" :disabled="!password" @click="connect">进入房间</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>
 
+  <!-- Nickname -->
   <Dialog v-model:open="nicknameOpen">
-    <DialogContent>
-      <DialogHeader>
-        <DialogTitle>设置设备昵称</DialogTitle>
-        <DialogDescription>昵称用于帮助其他设备认出你，最多 10 个字符。</DialogDescription>
+    <DialogContent class="gap-5 rounded-2xl sm:max-w-md">
+      <DialogHeader class="space-y-3">
+        <div class="flex items-center gap-3">
+          <UserAvatar id="draft" :name="nicknameDraft || '未'" size="lg" status="me" />
+          <div>
+            <DialogTitle>设备昵称</DialogTitle>
+            <DialogDescription class="mt-1"> 让其他设备认出你，最多 10 个字符。 </DialogDescription>
+          </div>
+        </div>
       </DialogHeader>
       <Input
         v-model="nicknameDraft"
         maxlength="10"
         placeholder="例如：我的 MacBook"
+        class="h-11 rounded-xl"
         @keyup.enter="saveNickname"
       />
-      <DialogFooter>
+      <DialogFooter class="gap-2 sm:gap-2">
         <Button variant="outline" @click="nicknameOpen = false">取消</Button>
         <Button :disabled="!nicknameDraft.trim()" @click="saveNickname">保存</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>
 
+  <!-- Recipients -->
   <Dialog v-model:open="recipientDialogOpen">
-    <DialogContent>
+    <DialogContent class="gap-5 rounded-2xl sm:max-w-md">
       <DialogHeader>
         <DialogTitle>选择接收设备</DialogTitle>
-        <DialogDescription class="truncate">{{ pendingFile?.name }}</DialogDescription>
+        <DialogDescription class="truncate">
+          {{ pendingFile?.name }}
+          <span v-if="pendingFile"> · {{ formatBytes(pendingFile.size) }}</span>
+        </DialogDescription>
       </DialogHeader>
-      <div class="max-h-72 space-y-2 overflow-y-auto">
+      <div class="flex items-center justify-between text-xs text-muted-foreground">
+        <span>已选 {{ selectedRecipientIds.length }} / {{ connectedUsers.length }}</span>
+        <button
+          type="button"
+          class="font-medium text-primary hover:underline"
+          @click="selectAllRecipients"
+        >
+          全选
+        </button>
+      </div>
+      <div class="max-h-72 space-y-2 overflow-y-auto pr-1 scrollbar-thin">
         <label
           v-for="user in connectedUsers"
           :key="user.id"
-          class="flex cursor-pointer items-center gap-3 rounded-xl border p-3 hover:bg-muted"
+          class="flex cursor-pointer items-center gap-3 rounded-2xl border border-border/80 p-3 transition hover:bg-accent/60 has-[[data-state=checked]]:border-primary/40 has-[[data-state=checked]]:bg-primary/5"
         >
           <Checkbox
             :model-value="selectedRecipientIds.includes(user.id)"
             @update:model-value="toggleRecipient(user.id, $event === true)"
           />
-          <span class="min-w-0 truncate text-sm font-medium">{{
-            user.nickname || user.id.slice(0, 8)
-          }}</span>
+          <UserAvatar
+            :id="user.id"
+            :name="user.nickname || user.id.slice(0, 8)"
+            size="sm"
+            status="connected"
+          />
+          <span class="min-w-0 flex-1 truncate text-sm font-medium">
+            {{ user.nickname || user.id.slice(0, 8) }}
+          </span>
         </label>
       </div>
       <DialogFooter>
         <Button variant="outline" @click="recipientDialogOpen = false">取消</Button>
-        <Button :disabled="selectedRecipientIds.length === 0" @click="confirmFileSend">发送</Button>
+        <Button :disabled="selectedRecipientIds.length === 0" @click="confirmFileSend">
+          发送给 {{ selectedRecipientIds.length }} 台设备
+        </Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>
 
-  <Dialog :open="Boolean(transfer)">
-    <DialogContent>
-      <DialogHeader>
-        <DialogTitle>正在发送文件</DialogTitle>
-        <DialogDescription
-          >{{ transfer?.name }} · {{ displayName(transfer?.peerId || "") }}</DialogDescription
-        >
-      </DialogHeader>
-      <Progress :model-value="progressPercent" />
-      <p class="text-right text-sm text-muted-foreground">{{ progressPercent }}%</p>
-      <DialogFooter>
-        <Button variant="destructive" @click="cancelTransfer">取消发送</Button>
-      </DialogFooter>
-    </DialogContent>
-  </Dialog>
-
+  <!-- Incoming file offer -->
   <Dialog :open="Boolean(incomingOffer)">
-    <DialogContent>
-      <DialogHeader>
-        <DialogTitle>{{ displayName(incomingOffer?.peerId || "") }} 想发给你一个文件</DialogTitle>
-        <DialogDescription
-          >{{ incomingOffer?.offer.name }} · {{ incomingOffer?.offer.size }} 字节</DialogDescription
-        >
+    <DialogContent class="gap-5 rounded-2xl sm:max-w-md" :show-close-button="false">
+      <DialogHeader class="space-y-3">
+        <div class="flex items-center gap-3">
+          <UserAvatar
+            :id="incomingOffer?.peerId || 'peer'"
+            :name="displayName(incomingOffer?.peerId || '')"
+            size="lg"
+            status="connected"
+          />
+          <div class="min-w-0">
+            <DialogTitle class="leading-snug">
+              {{ displayName(incomingOffer?.peerId || "") }} 想发给你文件
+            </DialogTitle>
+            <DialogDescription class="mt-1.5 break-all">
+              {{ incomingOffer?.offer.name }}
+              <span v-if="incomingOffer"> · {{ formatBytes(incomingOffer.offer.size) }}</span>
+            </DialogDescription>
+          </div>
+        </div>
       </DialogHeader>
-      <DialogFooter>
+      <div
+        class="flex items-start gap-2 rounded-xl border border-border/70 bg-muted/40 px-3 py-2.5 text-xs leading-5 text-muted-foreground"
+      >
+        <ShieldCheck class="mt-0.5 size-3.5 shrink-0 text-success" />
+        文件经 WebRTC 点对点传输，确认接收后才会开始下载到本机。
+      </div>
+      <DialogFooter class="gap-2 sm:gap-2">
         <Button variant="outline" @click="rejectIncoming">拒绝</Button>
-        <Button @click="acceptIncoming">接收</Button>
+        <Button @click="acceptIncoming">接收文件</Button>
       </DialogFooter>
-    </DialogContent>
-  </Dialog>
-
-  <Dialog :open="Boolean(incomingProgress)">
-    <DialogContent>
-      <DialogHeader>
-        <DialogTitle>正在接收文件</DialogTitle>
-        <DialogDescription
-          >来自 {{ displayName(incomingProgress?.peerId || "") }}</DialogDescription
-        >
-      </DialogHeader>
-      <Progress :model-value="receivePercent" />
-      <p class="text-right text-sm text-muted-foreground">{{ receivePercent }}%</p>
     </DialogContent>
   </Dialog>
 </template>
