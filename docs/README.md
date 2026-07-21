@@ -17,6 +17,7 @@
 3. [工程化方案](./03-engineering-plan.md)
 4. [视觉系统：工具定位](./04-visual-system.md)
 5. [发版与生产部署手册](./05-release-and-deployment.md)
+6. [公网在线 P2P 与自建 STUN 方案](./06-public-p2p-stun-plan.md)
 
 ## 已确认的核心决策
 
