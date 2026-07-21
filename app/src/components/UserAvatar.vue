@@ -27,25 +27,23 @@ const sizeClass = computed(() => {
 
 const isReady = computed(() => props.status === "me" || props.status === "connected");
 
-const dotClass = computed(() => {
+const staticDotClass = computed(() => {
   switch (props.status) {
-    case "me":
-    case "connected":
-      return "status-dot-ready";
     case "failed":
-      return "size-2 bg-destructive";
+      return "bg-destructive";
     case "connecting":
-      return "size-2 bg-warning animate-pulse";
+      return "bg-warning animate-pulse";
     case "waiting":
-      return "size-2 bg-muted-foreground/40";
+      return "bg-muted-foreground/40";
     default:
-      return "size-2 bg-muted-foreground/40";
+      return "bg-muted-foreground/40";
   }
 });
 </script>
 
 <template>
-  <div class="relative inline-flex shrink-0">
+  <!-- overflow-visible so ready-badge ping is not clipped by the avatar box -->
+  <div class="relative inline-flex shrink-0 overflow-visible">
     <div
       class="grid place-items-center rounded-full font-medium leading-none"
       :class="sizeClass"
@@ -53,11 +51,19 @@ const dotClass = computed(() => {
     >
       {{ label }}
     </div>
+
+    <!-- Ready: brand pulse badge (no Tailwind ring — ring uses box-shadow and kills the glow) -->
     <span
-      v-if="status !== 'none'"
-      class="absolute -bottom-px -right-px rounded-full ring-2 ring-card"
-      :class="dotClass"
-      :title="isReady ? '就绪' : undefined"
+      v-if="isReady"
+      class="status-badge-ready absolute -bottom-0.5 -right-0.5"
+      title="就绪"
+      aria-label="就绪"
+    />
+
+    <span
+      v-else-if="status !== 'none'"
+      class="absolute -bottom-0.5 -right-0.5 size-2 rounded-full border-2 border-sidebar"
+      :class="staticDotClass"
     />
   </div>
 </template>

@@ -63,7 +63,6 @@ function secondaryLine(user: PublicUser) {
     return nick || "未设置昵称";
   }
   const status = stateLabel(user.id);
-  // If primary is already short id (no nickname), don't echo id again.
   if (user.nickname) return `${status} · ${user.id.slice(0, 8)}`;
   return status;
 }
@@ -76,17 +75,20 @@ function secondaryLine(user: PublicUser) {
     <div
       class="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-sidebar-border px-4"
     >
-      <h2 class="text-[13px] font-medium leading-5">设备</h2>
-      <span class="font-mono-ui text-muted-foreground tabular-nums">
+      <div class="min-w-0">
+        <h2 class="text-[13px] font-medium leading-5">设备</h2>
+        <p class="text-[11px] leading-4 text-muted-foreground">WebRTC 直传 · 不经服务端</p>
+      </div>
+      <span class="font-mono-ui shrink-0 text-muted-foreground tabular-nums">
         {{ connectedCount }}/{{ others.length }}
       </span>
     </div>
 
-    <div class="min-h-0 flex-1 overflow-y-auto py-1 scrollbar-thin">
+    <div class="min-h-0 flex-1 overflow-y-auto overflow-x-visible py-1 scrollbar-thin">
       <div
         v-for="user in users"
         :key="user.id"
-        class="flex h-14 items-center gap-2.5 px-3 hover:bg-sidebar-accent"
+        class="flex h-14 items-center gap-2.5 overflow-visible px-3 hover:bg-sidebar-accent"
       >
         <UserAvatar
           :id="user.id"
@@ -117,12 +119,6 @@ function secondaryLine(user: PublicUser) {
       >
         对方在线，正在建立通道…
       </div>
-    </div>
-
-    <div
-      class="shrink-0 border-t border-sidebar-border px-4 py-2 text-[11px] leading-4 text-muted-foreground"
-    >
-      WebRTC 直传 · 不经服务端
     </div>
   </aside>
 </template>

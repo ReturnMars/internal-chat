@@ -173,6 +173,19 @@
   input[type="radio"] {
     accent-color: var(--flow);
   }
+
+  /* Clickable controls show pointer (Tailwind preflight sets button cursor: default) */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  a[href],
+  label[for],
+  summary,
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="file"],
+  select:not(:disabled) {
+    cursor: pointer;
+  }
 }
 
 @layer utilities {
@@ -188,7 +201,7 @@
     scrollbar-color: color-mix(in srgb, var(--ink) 18%, transparent) transparent;
   }
 
-  /* Ready / connected status — soft dual-ring pulse (tool-grade, not toy bounce) */
+  /* Ready / connected — soft dual-ring pulse (tool-grade) */
   .brand-dot {
     position: relative;
     display: inline-block;
@@ -197,7 +210,6 @@
     flex-shrink: 0;
     border-radius: 9999px;
     background: var(--flow);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--flow) 20%, transparent);
     vertical-align: middle;
   }
 
@@ -217,29 +229,43 @@
     animation-delay: 1.2s;
   }
 
-  .status-dot-ready {
-    position: relative;
-    display: inline-block;
-    width: 0.5rem;
-    height: 0.5rem;
-    flex-shrink: 0;
+  /*
+   * Avatar corner ready badge.
+   * Avoid Tailwind `ring-*` here — ring is box-shadow and fights the pulse.
+   * White plate separates the Flow core from the avatar face.
+   */
+  .status-badge-ready {
+    position: absolute;
+    z-index: 1;
+    width: 0.625rem;
+    height: 0.625rem;
     border-radius: 9999px;
     background: var(--flow);
+    border: 2px solid var(--sidebar, #fff);
+    box-sizing: border-box;
+    /* core glow between pings */
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--flow) 0%, transparent);
+    animation: status-badge-glow 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
   }
 
-  .status-dot-ready::before,
-  .status-dot-ready::after {
+  .status-badge-ready::before,
+  .status-badge-ready::after {
     content: "";
     position: absolute;
-    inset: 0;
-    border-radius: inherit;
+    /* center rings on the green core (inside the white border) */
+    top: 50%;
+    left: 50%;
+    width: 6px;
+    height: 6px;
+    margin: -3px 0 0 -3px;
+    border-radius: 9999px;
     background: var(--flow);
     opacity: 0;
     pointer-events: none;
     animation: brand-dot-ping 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
   }
 
-  .status-dot-ready::after {
+  .status-badge-ready::after {
     animation-delay: 1.2s;
   }
 }
@@ -247,24 +273,39 @@
 @keyframes brand-dot-ping {
   0% {
     transform: scale(1);
-    opacity: 0.45;
+    opacity: 0.5;
   }
   70% {
-    transform: scale(2.6);
+    transform: scale(2.8);
     opacity: 0;
   }
   100% {
-    transform: scale(2.6);
+    transform: scale(2.8);
     opacity: 0;
+  }
+}
+
+@keyframes status-badge-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--flow) 0%, transparent);
+  }
+  40% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--flow) 22%, transparent);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .brand-dot::before,
   .brand-dot::after,
-  .status-dot-ready::before,
-  .status-dot-ready::after {
-    animation: none;
+  .status-badge-ready::before,
+  .status-badge-ready::after {
+    animation: none !important;
     opacity: 0;
+  }
+
+  .status-badge-ready {
+    animation: none;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--flow) 18%, transparent);
   }
 }

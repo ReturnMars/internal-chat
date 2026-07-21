@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from "vue";
-import { Check, Copy, Download, FileText, Image as ImageIcon, X } from "@lucide/vue";
+import { computed, nextTick, ref, watch } from "vue";
+import { Check, Copy, Download, FileText, Image as ImageIcon, RotateCcw, X } from "@lucide/vue";
 
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -12,17 +12,28 @@ const props = defineProps<{
   messages: ChatItem[];
   displayName: (id: string) => string;
   readyCount?: number;
+  /** When false, hide resend (e.g. another transfer is active). */
+  canResend?: boolean;
 }>();
 
 const emit = defineEmits<{
   accept: [messageId: string];
   reject: [messageId: string];
   cancel: [messageId: string];
+  resend: [messageId: string];
 }>();
 
 const end = ref<HTMLElement | null>(null);
 const copiedId = ref<string | null>(null);
+const pageUrlCopied = ref(false);
 let copyTimer: ReturnType<typeof setTimeout> | null = null;
+let pageUrlCopyTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Live page URL for empty-state guidance — never hard-coded. */
+const pageUrl = computed(() => {
+  if (typeof window === "undefined") return "";
+  return window.location.href;
+});
 
 const scrollKey = () =>
   props.messages
@@ -43,6 +54,20 @@ async function copy(id: string, text: string) {
     if (copyTimer) clearTimeout(copyTimer);
     copyTimer = setTimeout(() => {
       copiedId.value = null;
+    }, 1500);
+  } catch {
+    // Clipboard may be blocked; ignore.
+  }
+}
+
+async function copyPageUrl() {
+  if (!pageUrl.value) return;
+  try {
+    await navigator.clipboard.writeText(pageUrl.value);
+    pageUrlCopied.value = true;
+    if (pageUrlCopyTimer) clearTimeout(pageUrlCopyTimer);
+    pageUrlCopyTimer = setTimeout(() => {
+      pageUrlCopied.value = false;
     }, 1500);
   } catch {
     // Clipboard may be blocked; ignore.
@@ -91,6 +116,17 @@ function percent(message: Extract<ChatItem, { kind: "file" }>) {
   if (!message.size) return 0;
   return Math.min(100, Math.round((message.transferred / message.size) * 100));
 }
+
+function canResendMessage(message: Extract<ChatItem, { kind: "file" }>) {
+  if (!message.own || !message.url) return false;
+  if (props.canResend === false) return false;
+  return (
+    message.status === "done" ||
+    message.status === "cancelled" ||
+    message.status === "rejected" ||
+    message.status === "failed"
+  );
+}
 </script>
 
 <template>
@@ -108,11 +144,25 @@ function percent(message: Extract<ChatItem, { kind: "file" }>) {
           <div
             class="mt-6 border-t border-border pt-5 text-left text-[12px] leading-5 text-muted-foreground"
           >
-            <p class="flex gap-2">
+            <div class="flex gap-2">
               <span class="w-4 shrink-0 tabular-nums text-foreground/40">1</span>
-              其他设备打开同一地址
-            </p>
-            <p class="mt-1.5 flex gap-2">
+              <div class="min-w-0 flex-1">
+                <p>其他设备打开此地址</p>
+                <button
+                  type="button"
+                  class="mt-1.5 flex w-full items-center gap-1.5 rounded-md border border-border bg-muted/60 px-2 py-1.5 text-left transition hover:border-primary/30 hover:bg-accent"
+                  :title="pageUrlCopied ? '已复制' : '点击复制'"
+                  @click="copyPageUrl"
+                >
+                  <span class="min-w-0 flex-1 truncate font-mono-ui text-foreground">{{
+                    pageUrl
+                  }}</span>
+                  <Check v-if="pageUrlCopied" class="size-3.5 shrink-0 text-primary" />
+                  <Copy v-else class="size-3.5 shrink-0 text-muted-foreground" />
+                </button>
+              </div>
+            </div>
+            <p class="mt-2.5 flex gap-2">
               <span class="w-4 shrink-0 tabular-nums text-foreground/40">2</span>
               右侧状态变为「就绪」
             </p>
@@ -210,9 +260,10 @@ function percent(message: Extract<ChatItem, { kind: "file" }>) {
               </a>
 
               <div class="px-3 py-2.5">
-                <div class="flex items-start gap-2.5">
+                <!-- Single compact row: icon · meta · actions -->
+                <div class="flex items-center gap-2.5">
                   <div
-                    class="mt-0.5 grid size-8 shrink-0 place-items-center rounded bg-muted text-muted-foreground"
+                    class="grid size-8 shrink-0 place-items-center rounded bg-muted text-muted-foreground"
                   >
                     <ImageIcon v-if="isImage(message.mime, message.name)" class="size-4" />
                     <FileText v-else class="size-4" />
@@ -235,38 +286,55 @@ function percent(message: Extract<ChatItem, { kind: "file" }>) {
                       </template>
                     </p>
                   </div>
-                  <Button
-                    v-if="message.status === 'done' && message.url"
-                    variant="ghost"
-                    size="icon-sm"
-                    as="a"
-                    :href="message.url"
-                    :download="message.name"
-                    title="下载"
-                    class="size-7 shrink-0"
-                  >
-                    <Download class="size-3.5" />
-                  </Button>
+                  <div class="flex shrink-0 items-center gap-1">
+                    <Button
+                      v-if="
+                        message.own &&
+                        (message.status === 'waiting' || message.status === 'transferring')
+                      "
+                      variant="outline"
+                      size="sm"
+                      class="h-7 px-2 text-[12px]"
+                      @click="emit('cancel', message.id)"
+                    >
+                      <X class="size-3.5" />
+                      取消
+                    </Button>
+                    <Button
+                      v-else-if="canResendMessage(message)"
+                      variant="outline"
+                      size="sm"
+                      class="h-7 px-2 text-[12px]"
+                      title="发送给当前就绪设备"
+                      @click="emit('resend', message.id)"
+                    >
+                      <RotateCcw class="size-3.5" />
+                      再发
+                    </Button>
+                    <Button
+                      v-if="message.url && message.status === 'done'"
+                      variant="ghost"
+                      size="icon-sm"
+                      as="a"
+                      :href="message.url"
+                      :download="message.name"
+                      title="下载"
+                      class="size-7"
+                    >
+                      <Download class="size-3.5" />
+                    </Button>
+                  </div>
                 </div>
 
-                <!-- Progress for waiting / transferring -->
-                <div
-                  v-if="message.status === 'waiting' || message.status === 'transferring'"
-                  class="mt-2.5"
-                >
+                <!-- Progress only while bytes are moving -->
+                <div v-if="message.status === 'transferring'" class="mt-2">
                   <div class="h-1 w-full overflow-hidden rounded-full bg-muted">
                     <div
                       class="h-full rounded-full bg-primary transition-[width] duration-150 ease-linear"
-                      :class="message.status === 'waiting' ? 'animate-pulse w-1/5' : ''"
-                      :style="
-                        message.status === 'transferring'
-                          ? { width: `${percent(message)}%` }
-                          : undefined
-                      "
+                      :style="{ width: `${percent(message)}%` }"
                     />
                   </div>
                   <div
-                    v-if="message.status === 'transferring'"
                     class="mt-1 flex justify-between font-mono-ui text-muted-foreground tabular-nums"
                   >
                     <span
@@ -278,7 +346,7 @@ function percent(message: Extract<ChatItem, { kind: "file" }>) {
                 </div>
 
                 <!-- Incoming: accept / reject -->
-                <div v-if="message.status === 'pending'" class="mt-2.5 flex items-center gap-2">
+                <div v-if="message.status === 'pending'" class="mt-2 flex items-center gap-2">
                   <Button
                     variant="outline"
                     size="sm"
@@ -293,25 +361,6 @@ function percent(message: Extract<ChatItem, { kind: "file" }>) {
                     @click="emit('accept', message.id)"
                   >
                     接收
-                  </Button>
-                </div>
-
-                <!-- Outgoing: cancel while waiting / transferring -->
-                <div
-                  v-else-if="
-                    message.own &&
-                    (message.status === 'waiting' || message.status === 'transferring')
-                  "
-                  class="mt-2.5 flex justify-end"
-                >
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    class="h-7 px-2.5 text-[12px]"
-                    @click="emit('cancel', message.id)"
-                  >
-                    <X class="size-3.5" />
-                    取消
                   </Button>
                 </div>
               </div>

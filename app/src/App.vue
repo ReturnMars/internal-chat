@@ -186,6 +186,29 @@ async function confirmFileSend() {
   }
 }
 
+/** Resend a finished file message so newly joined peers can receive it. */
+async function resendMessage(messageId: string) {
+  if (fileBusy.value) {
+    uiError.value = "当前有传输进行中，请稍后再发";
+    return;
+  }
+  const item = messages.value.find((candidate) => candidate.id === messageId);
+  if (!item || item.kind !== "file" || !item.own || !item.url) {
+    uiError.value = "无法再次发送该文件";
+    return;
+  }
+  try {
+    const response = await fetch(item.url);
+    const blob = await response.blob();
+    const file = new File([blob], item.name, {
+      type: item.mime || blob.type || "application/octet-stream",
+    });
+    chooseFile(file);
+  } catch {
+    uiError.value = "读取文件失败，无法再次发送";
+  }
+}
+
 watch(signaling.status, (status) => {
   if (status === "connected" && nickname.value) signaling.setNickname(nickname.value);
 });
@@ -305,9 +328,11 @@ onBeforeUnmount(() => {
         :messages="messages"
         :display-name="displayName"
         :ready-count="readyCount"
+        :can-resend="!fileBusy && readyCount > 0"
         @accept="acceptIncoming"
         @reject="rejectIncoming"
         @cancel="cancelTransfer"
+        @resend="resendMessage"
       />
 
       <input ref="fileInput" type="file" class="hidden" @change="onFileChange" />
