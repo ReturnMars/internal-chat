@@ -16,6 +16,7 @@
 2. [重构方案](./02-refactoring-plan.md)
 3. [工程化方案](./03-engineering-plan.md)
 4. [视觉系统：工具定位](./04-visual-system.md)
+5. [发版与生产部署手册](./05-release-and-deployment.md)
 
 ## 已确认的核心决策
 

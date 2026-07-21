@@ -43,10 +43,10 @@ vp run start -- 8081
 仓库中的 `compose.yaml` 会把容器端口绑定到服务器本机 `127.0.0.1:18081`，由 Nginx 提供 `https://sneezio.com/fgdx/`：
 
 ```bash
-docker compose up -d --build
+IMAGE_TAG=1.0.3 docker compose up -d --no-build
 ```
 
-对应的 Nginx 配置在 `deploy/sneezio.com.conf`。前端基础路径在镜像构建时通过 `APP_BASE_PATH=/fgdx/` 固定，浏览器连接的 WebSocket 地址为 `/fgdx/ws`。
+生产服务器资源有限，禁止在服务器构建镜像。完整的版本、检查、本机构建、流式传输、验证和回滚流程见[发版与生产部署手册](../docs/05-release-and-deployment.md)。对应的 Nginx 配置在 `deploy/sneezio.com.conf`。前端基础路径在镜像构建时通过 `APP_BASE_PATH=/fgdx/` 固定，浏览器连接的 WebSocket 地址为 `/fgdx/ws`。
 
 ## 房间配置
 
