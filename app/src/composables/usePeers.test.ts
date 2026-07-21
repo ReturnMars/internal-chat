@@ -11,6 +11,7 @@ class FakePeer {
   sendText = vi.fn(() => true);
   sendFile = vi.fn(async () => undefined);
   cancelFile = vi.fn();
+  cancelReceive = vi.fn();
   handleOffer = vi.fn(async () => undefined);
   handleAnswer = vi.fn(async () => undefined);
   addCandidate = vi.fn(async () => undefined);

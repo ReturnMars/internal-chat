@@ -22,6 +22,7 @@ interface PeerLike {
   sendText: (text: string) => boolean;
   sendFile: (file: File, onProgress: (sent: number, total: number) => void) => Promise<void>;
   cancelFile: () => void;
+  cancelReceive: () => void;
   close: () => void;
 }
 
@@ -54,6 +55,8 @@ export type ChatItem =
       status: FileTransferStatus;
       /** Bytes transferred so far */
       transferred: number;
+      /** Instantaneous transfer rate (bytes/sec), while transferring */
+      speedBps?: number;
       /** Peer this transfer is with (useful for multi-recipient send) */
       peerId: string;
       transferId?: string;
@@ -74,8 +77,28 @@ export function usePeers(signaling: SignalingPeerApi, options: PeerOptions = {})
   const messages = ref<ChatItem[]>([]);
   const transferError = ref<string | null>(null);
   const decisions = new Map<string, FileDecision>();
+  /** Progress samples for speed estimation: messageId → last sample */
+  const speedSamples = new Map<string, { at: number; bytes: number; speedBps: number }>();
   let activeTransferPeer: PeerLike | null = null;
   let activeOutgoingMessageId: string | null = null;
+
+  function sampleSpeed(messageId: string, bytes: number): number {
+    const now = Date.now();
+    const prev = speedSamples.get(messageId);
+    if (!prev || bytes < prev.bytes) {
+      speedSamples.set(messageId, { at: now, bytes, speedBps: 0 });
+      return 0;
+    }
+    const dt = (now - prev.at) / 1000;
+    if (dt < 0.2) return prev.speedBps;
+    const speedBps = (bytes - prev.bytes) / dt;
+    speedSamples.set(messageId, { at: now, bytes, speedBps });
+    return speedBps;
+  }
+
+  function clearSpeed(messageId: string) {
+    speedSamples.delete(messageId);
+  }
 
   const connectedIds = computed(() =>
     Object.entries(peerStates.value)
@@ -161,10 +184,12 @@ export function usePeers(signaling: SignalingPeerApi, options: PeerOptions = {})
         const existing = findIncomingFileMessage(id, file.transferId);
         const url = URL.createObjectURL(file.blob);
         if (existing && existing.kind === "file") {
-          if (existing.id) decisions.delete(existing.id);
+          decisions.delete(existing.id);
+          clearSpeed(existing.id);
           patchFile(existing.id, {
             status: "done",
             transferred: file.size,
+            speedBps: 0,
             url,
             name: file.name,
             size: file.size,
@@ -191,10 +216,12 @@ export function usePeers(signaling: SignalingPeerApi, options: PeerOptions = {})
       onReceiveProgress: (received, total) => {
         const existing = findIncomingFileMessage(id);
         if (existing && existing.kind === "file") {
+          const speedBps = sampleSpeed(existing.id, received);
           patchFile(existing.id, {
             status: "transferring",
             transferred: received,
             size: total || existing.size,
+            speedBps,
           });
         }
       },
@@ -202,8 +229,9 @@ export function usePeers(signaling: SignalingPeerApi, options: PeerOptions = {})
         const existing = findIncomingFileMessage(id);
         if (existing && existing.kind === "file") {
           decisions.delete(existing.id);
+          clearSpeed(existing.id);
           if (existing.status === "pending" || existing.status === "transferring") {
-            patchFile(existing.id, { status: "cancelled" });
+            patchFile(existing.id, { status: "cancelled", speedBps: 0 });
           }
         }
       },
@@ -296,22 +324,28 @@ export function usePeers(signaling: SignalingPeerApi, options: PeerOptions = {})
 
         try {
           await session.sendFile(file, (sent, total) => {
+            const speedBps = sampleSpeed(messageId, sent);
             patchFile(messageId, {
               status: "transferring",
               transferred: sent,
               size: total,
+              speedBps,
             });
           });
+          clearSpeed(messageId);
           patchFile(messageId, {
             status: "done",
             transferred: file.size,
+            speedBps: 0,
           });
         } catch (error) {
+          clearSpeed(messageId);
           const message = error instanceof Error ? error.message : "文件发送失败";
-          if (/reject/i.test(message)) patchFile(messageId, { status: "rejected" });
-          else if (/cancel/i.test(message)) patchFile(messageId, { status: "cancelled" });
+          if (/reject/i.test(message)) patchFile(messageId, { status: "rejected", speedBps: 0 });
+          else if (/cancel/i.test(message))
+            patchFile(messageId, { status: "cancelled", speedBps: 0 });
           else {
-            patchFile(messageId, { status: "failed" });
+            patchFile(messageId, { status: "failed", speedBps: 0 });
             transferError.value = message;
             throw error;
           }
@@ -332,8 +366,25 @@ export function usePeers(signaling: SignalingPeerApi, options: PeerOptions = {})
 
   function cancelTransfer(messageId?: string) {
     const id = messageId ?? activeOutgoingMessageId;
-    if (id) patchFile(id, { status: "cancelled" });
-    activeTransferPeer?.cancelFile();
+    if (!id) {
+      activeTransferPeer?.cancelFile();
+      return;
+    }
+    const item = messages.value.find((candidate) => candidate.id === id);
+    if (!item || item.kind !== "file") return;
+
+    clearSpeed(id);
+    patchFile(id, { status: "cancelled", speedBps: 0 });
+
+    if (item.own) {
+      if (activeOutgoingMessageId === id || !messageId) activeTransferPeer?.cancelFile();
+      else sessions.get(item.peerId)?.cancelFile();
+      return;
+    }
+
+    // Incoming: abort receive and tell sender
+    decisions.delete(id);
+    sessions.get(item.peerId || item.from)?.cancelReceive();
   }
 
   function acceptIncoming(messageId: string) {

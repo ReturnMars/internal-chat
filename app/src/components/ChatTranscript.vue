@@ -5,7 +5,7 @@ import { Check, Copy, Download, FileText, Image as ImageIcon, RotateCcw, X } fro
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { ChatItem, FileTransferStatus } from "@/composables/usePeers";
-import { formatBytes, formatClock } from "@/lib/format";
+import { formatBytes, formatClock, formatSpeed } from "@/lib/format";
 import { linkify } from "@/lib/linkify";
 
 const props = defineProps<{
@@ -288,10 +288,7 @@ function canResendMessage(message: Extract<ChatItem, { kind: "file" }>) {
                   </div>
                   <div class="flex shrink-0 items-center gap-1">
                     <Button
-                      v-if="
-                        message.own &&
-                        (message.status === 'waiting' || message.status === 'transferring')
-                      "
+                      v-if="message.status === 'waiting' || message.status === 'transferring'"
                       variant="outline"
                       size="sm"
                       class="h-7 px-2 text-[12px]"
@@ -326,7 +323,28 @@ function canResendMessage(message: Extract<ChatItem, { kind: "file" }>) {
                   </div>
                 </div>
 
-                <!-- Progress only while bytes are moving -->
+                <!-- Incoming offer: full-width actions below (balanced with card) -->
+                <div v-if="message.status === 'pending'" class="mt-2.5 flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    class="h-8 flex-1 text-[12px]"
+                    @click="emit('reject', message.id)"
+                  >
+                    <X class="size-3.5" />
+                    拒绝
+                  </Button>
+                  <Button
+                    size="sm"
+                    class="h-8 flex-1 text-[12px]"
+                    @click="emit('accept', message.id)"
+                  >
+                    <Download class="size-3.5" />
+                    接收
+                  </Button>
+                </div>
+
+                <!-- Progress + speed while bytes are moving -->
                 <div v-if="message.status === 'transferring'" class="mt-2">
                   <div class="h-1 w-full overflow-hidden rounded-full bg-muted">
                     <div
@@ -335,33 +353,19 @@ function canResendMessage(message: Extract<ChatItem, { kind: "file" }>) {
                     />
                   </div>
                   <div
-                    class="mt-1 flex justify-between font-mono-ui text-muted-foreground tabular-nums"
+                    class="mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 font-mono-ui text-muted-foreground tabular-nums"
                   >
                     <span
                       >{{ formatBytes(message.transferred) }} /
                       {{ formatBytes(message.size) }}</span
                     >
-                    <span>{{ percent(message) }}%</span>
+                    <span>
+                      <template v-if="message.speedBps && message.speedBps > 0">
+                        {{ formatSpeed(message.speedBps) }} ·
+                      </template>
+                      {{ percent(message) }}%
+                    </span>
                   </div>
-                </div>
-
-                <!-- Incoming: accept / reject -->
-                <div v-if="message.status === 'pending'" class="mt-2 flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    class="h-7 flex-1 text-[12px]"
-                    @click="emit('reject', message.id)"
-                  >
-                    拒绝
-                  </Button>
-                  <Button
-                    size="sm"
-                    class="h-7 flex-1 text-[12px]"
-                    @click="emit('accept', message.id)"
-                  >
-                    接收
-                  </Button>
                 </div>
               </div>
             </div>

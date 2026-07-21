@@ -180,9 +180,27 @@ export class PeerSession {
     this.#clearWaiters(this.#outgoing.transferId, new Error("file transfer cancelled"));
   }
 
+  /** Abort an in-progress or pending receive and notify the sender. */
+  cancelReceive() {
+    if (this.#incoming) {
+      const transferId = this.#incoming.offer.transferId;
+      this.#incoming = null;
+      this.#sendControl({ kind: "file-cancel", transferId });
+      this.#callbacks.onReceiveCancelled();
+      return;
+    }
+    if (this.#pendingOffer) {
+      const transferId = this.#pendingOffer.transferId;
+      this.#pendingOffer = null;
+      this.#sendControl({ kind: "file-reject", transferId });
+      this.#callbacks.onReceiveCancelled();
+    }
+  }
+
   close() {
     const wasReceiving = Boolean(this.#incoming || this.#pendingOffer);
     this.cancelFile();
+    if (wasReceiving) this.cancelReceive();
     this.#clearWaiters(undefined, new Error("peer closed"));
     this.#channel?.close();
     this.#connection?.close();
@@ -190,7 +208,6 @@ export class PeerSession {
     this.#connection = null;
     this.#incoming = null;
     this.#pendingOffer = null;
-    if (wasReceiving) this.#callbacks.onReceiveCancelled();
     this.#callbacks.onState("disconnected");
   }
 
