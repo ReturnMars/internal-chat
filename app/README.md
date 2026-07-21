@@ -38,6 +38,16 @@ vp run start -- 8081
 
 默认端口是 `8081`。也可以通过 `PORT` 指定端口；只有部署在可信反向代理之后时才设置 `TRUST_PROXY=1`。公网必须在网关启用 HTTPS/WSS。
 
+### Docker 部署到 `/fgdx/`
+
+仓库中的 `compose.yaml` 会把容器端口绑定到服务器本机 `127.0.0.1:18081`，由 Nginx 提供 `https://sneezio.com/fgdx/`：
+
+```bash
+docker compose up -d --build
+```
+
+对应的 Nginx 配置在 `deploy/sneezio.com.conf`。前端基础路径在镜像构建时通过 `APP_BASE_PATH=/fgdx/` 固定，浏览器连接的 WebSocket 地址为 `/fgdx/ws`。
+
 ## 房间配置
 
 将 `room_pwd.example.json` 复制为运行目录下的 `room_pwd.json`，或者用 `ROOM_CONFIG` 指定绝对路径。示例里的 MD5 是密码 `123456`，部署前必须替换；保留 MD5 仅为兼容旧配置，传输安全依赖 HTTPS/WSS。

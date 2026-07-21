@@ -9,6 +9,7 @@ import {
 
 interface SignalingOptions {
   location?: Pick<Location, "host" | "protocol">;
+  baseUrl?: string;
   socketFactory?: (url: string) => WebSocket;
 }
 
@@ -16,6 +17,7 @@ type SignalMessage = Extract<ServerMessage, { type: "offer" | "answer" | "candid
 
 export function useSignaling(options: SignalingOptions = {}) {
   const location = options.location ?? window.location;
+  const baseUrl = options.baseUrl ?? import.meta.env.BASE_URL;
   const socketFactory = options.socketFactory ?? ((url: string) => new WebSocket(url));
   const meId = ref("");
   const roomId = ref<string | null>(null);
@@ -48,7 +50,8 @@ export function useSignaling(options: SignalingOptions = {}) {
     errorCode.value = null;
     status.value = "connecting";
     const protocol = location.protocol === "https:" ? "wss:" : "ws:";
-    socket = socketFactory(`${protocol}//${location.host}/ws`);
+    const base = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
+    socket = socketFactory(`${protocol}//${location.host}${base}ws`);
 
     socket.onopen = () => {
       status.value = "authenticating";

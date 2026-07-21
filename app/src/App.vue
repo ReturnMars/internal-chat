@@ -19,6 +19,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { usePeers } from "@/composables/usePeers";
 import { useSignaling } from "@/composables/useSignaling";
+import { roomIdFromPath } from "@/lib/routing";
 import { formatBytes } from "@/lib/format";
 
 const signaling = useSignaling();
@@ -52,15 +53,7 @@ const selectedRecipientIds = ref<string[]>([]);
 const uiError = ref<string | null>(null);
 const webRtcSupported = "RTCPeerConnection" in window;
 
-const roomId = (() => {
-  const segment = window.location.pathname.split("/").filter(Boolean)[0];
-  if (!segment) return null;
-  try {
-    return decodeURIComponent(segment).slice(0, 32) || null;
-  } catch {
-    return null;
-  }
-})();
+const roomId = roomIdFromPath(window.location.pathname, import.meta.env.BASE_URL);
 
 const statusLabel = computed(() => {
   if (!webRtcSupported) return "不支持 WebRTC";

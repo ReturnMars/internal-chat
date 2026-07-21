@@ -35,6 +35,7 @@ describe("useSignaling", () => {
     let url = "";
     const signaling = useSignaling({
       location: { protocol: "https:", host: "example.test" },
+      baseUrl: "/fgdx/",
       socketFactory: (value) => {
         url = value;
         return socket as unknown as WebSocket;
@@ -47,7 +48,7 @@ describe("useSignaling", () => {
     socket.receive({ type: "users", users: [{ id: "me", nickname: null }] });
     signaling.setNickname("Laptop");
 
-    expect(url).toBe("wss://example.test/ws");
+    expect(url).toBe("wss://example.test/fgdx/ws");
     expect(socket.sent.map((value) => JSON.parse(value))).toEqual([
       { type: "join", roomId: "team", password: "secret" },
       { type: "nickname", nickname: "Laptop" },
