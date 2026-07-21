@@ -157,7 +157,6 @@ export function usePeers(signaling: SignalingPeerApi, options: PeerOptions = {})
       },
       onText: (text) => addText(id, text),
       onFileOffer: (offer, decision) => {
-        // Protocol allows one pending offer at a time.
         const hasPending = messages.value.some(
           (item) => item.kind === "file" && item.status === "pending",
         );
@@ -298,70 +297,68 @@ export function usePeers(signaling: SignalingPeerApi, options: PeerOptions = {})
     transferError.value = null;
     const previewUrl = URL.createObjectURL(file);
 
-    try {
-      for (const peerId of peerIds) {
-        const session = sessions.get(peerId);
-        if (!session) throw new Error("接收方尚未连接");
+    async function sendToPeer(peerId: string) {
+      const session = sessions.get(peerId);
+      if (!session) throw new Error("接收方尚未连接");
 
-        const messageId = crypto.randomUUID();
-        activeOutgoingMessageId = messageId;
-        activeTransferPeer = session;
+      const messageId = crypto.randomUUID();
+      activeOutgoingMessageId = messageId;
+      activeTransferPeer = session;
 
-        messages.value.push({
-          id: messageId,
-          kind: "file",
-          from: signaling.meId.value,
-          own: true,
-          name: file.name,
-          size: file.size,
-          mime: file.type,
-          url: previewUrl,
-          createdAt: Date.now(),
-          status: "waiting",
-          transferred: 0,
-          peerId,
-        });
+      messages.value.push({
+        id: messageId,
+        kind: "file",
+        from: signaling.meId.value,
+        own: true,
+        name: file.name,
+        size: file.size,
+        mime: file.type,
+        url: previewUrl,
+        createdAt: Date.now(),
+        status: "waiting",
+        transferred: 0,
+        peerId,
+      });
 
-        try {
-          await session.sendFile(file, (sent, total) => {
-            const speedBps = sampleSpeed(messageId, sent);
-            patchFile(messageId, {
-              status: "transferring",
-              transferred: sent,
-              size: total,
-              speedBps,
-            });
-          });
-          clearSpeed(messageId);
+      try {
+        await session.sendFile(file, (sent, total) => {
+          const speedBps = sampleSpeed(messageId, sent);
           patchFile(messageId, {
-            status: "done",
-            transferred: file.size,
-            speedBps: 0,
+            status: "transferring",
+            transferred: sent,
+            size: total,
+            speedBps,
           });
-        } catch (error) {
-          clearSpeed(messageId);
-          const message = error instanceof Error ? error.message : "文件发送失败";
-          if (/reject/i.test(message)) patchFile(messageId, { status: "rejected", speedBps: 0 });
-          else if (/cancel/i.test(message))
-            patchFile(messageId, { status: "cancelled", speedBps: 0 });
-          else {
-            patchFile(messageId, { status: "failed", speedBps: 0 });
-            transferError.value = message;
-            throw error;
-          }
-        } finally {
-          if (activeOutgoingMessageId === messageId) {
-            activeOutgoingMessageId = null;
-            activeTransferPeer = null;
-          }
+        });
+        clearSpeed(messageId);
+        patchFile(messageId, {
+          status: "done",
+          transferred: file.size,
+          speedBps: 0,
+        });
+      } catch (error) {
+        clearSpeed(messageId);
+        const message = error instanceof Error ? error.message : "文件发送失败";
+        if (/reject/i.test(message)) patchFile(messageId, { status: "rejected", speedBps: 0 });
+        else if (/cancel/i.test(message))
+          patchFile(messageId, { status: "cancelled", speedBps: 0 });
+        else {
+          patchFile(messageId, { status: "failed", speedBps: 0 });
+          throw error;
+        }
+      } finally {
+        if (activeOutgoingMessageId === messageId) {
+          activeOutgoingMessageId = null;
+          activeTransferPeer = null;
         }
       }
-    } catch (error) {
-      if (!transferError.value) {
-        transferError.value = error instanceof Error ? error.message : "文件发送失败";
-      }
-      throw error;
     }
+
+    const results = await Promise.allSettled(peerIds.map((peerId) => sendToPeer(peerId)));
+    const failed = results.find((result) => result.status === "rejected");
+    if (!failed || failed.status !== "rejected") return;
+    transferError.value = failed.reason instanceof Error ? failed.reason.message : "文件发送失败";
+    throw failed.reason;
   }
 
   function cancelTransfer(messageId?: string) {
