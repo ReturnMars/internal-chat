@@ -22,7 +22,7 @@ export function useSignaling(options: SignalingOptions = {}) {
   const meId = ref("");
   const roomId = ref<string | null>(null);
   const users = ref<PublicUser[]>([]);
-  const iceServers = ref<RTCIceServer[]>([{ urls: "stun:stun.l.google.com:19302" }]);
+  const iceServers = ref<RTCIceServer[]>([]);
   const status = ref<"disconnected" | "connecting" | "authenticating" | "connected">(
     "disconnected",
   );
@@ -66,7 +66,7 @@ export function useSignaling(options: SignalingOptions = {}) {
       if (message.type === "registered") {
         meId.value = message.id;
         roomId.value = message.roomId;
-        iceServers.value = [{ urls: "stun:stun.l.google.com:19302" }, ...message.turns];
+        iceServers.value = message.turns;
         status.value = "connected";
       } else if (message.type === "users") {
         users.value = message.users;

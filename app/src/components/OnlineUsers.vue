@@ -15,6 +15,9 @@ const others = computed(() => props.users.filter((user) => user.id !== props.meI
 const connectedCount = computed(
   () => others.value.filter((user) => props.peerStates[user.id] === "connected").length,
 );
+const connectionFailed = computed(() =>
+  others.value.some((user) => props.peerStates[user.id] === "failed"),
+);
 
 function peerStatus(id: string): "connected" | "connecting" | "failed" | "waiting" {
   const state = props.peerStates[id];
@@ -117,7 +120,7 @@ function secondaryLine(user: PublicUser) {
         v-else-if="connectedCount === 0"
         class="mx-3 my-2 px-2 py-2 text-[12px] leading-5 text-muted-foreground"
       >
-        对方在线，正在建立通道…
+        {{ connectionFailed ? "无法建立 P2P 直连，请更换网络后重试" : "对方在线，正在建立通道…" }}
       </div>
     </div>
   </aside>

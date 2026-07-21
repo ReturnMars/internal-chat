@@ -21,3 +21,34 @@ services:
       - 127.0.0.1:18081:8081
     environment:
       TRUST_PROXY: "1"
+      ROOM_CONFIG: /app/config/room_pwd.json
+    volumes:
+      - /opt/fgdx/shared/room_pwd.json:/app/config/room_pwd.json:ro
+
+  stun:
+    image: fgdx-stun:${STUN_IMAGE_TAG:-4.14.0}
+    container_name: fgdx-stun
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /var/lib/coturn:mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - 3478:3478/udp
+    volumes:
+      - /opt/fgdx/shared/turnserver.conf:/etc/coturn/turnserver.conf:ro
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 64M
+    healthcheck:
+      test: ["CMD", "turnutils_stunclient", "-p", "3478", "127.0.0.1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 5s
+      retries: 3

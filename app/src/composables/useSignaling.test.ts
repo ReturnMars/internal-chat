@@ -42,9 +42,16 @@ describe("useSignaling", () => {
       },
     });
 
+    expect(signaling.iceServers.value).toEqual([]);
+
     signaling.connect("team", "secret");
     socket.open();
-    socket.receive({ type: "registered", id: "me", roomId: "team", turns: [] });
+    socket.receive({
+      type: "registered",
+      id: "me",
+      roomId: "team",
+      turns: [{ urls: "stun:stun.sneezio.com:3478" }],
+    });
     socket.receive({ type: "users", users: [{ id: "me", nickname: null }] });
     signaling.setNickname("Laptop");
 
@@ -55,8 +62,24 @@ describe("useSignaling", () => {
     ]);
     expect(signaling.meId.value).toBe("me");
     expect(signaling.users.value).toEqual([{ id: "me", nickname: null }]);
+    expect(signaling.iceServers.value).toEqual([{ urls: "stun:stun.sneezio.com:3478" }]);
     expect(signaling.status.value).toBe("connected");
 
+    signaling.close();
+  });
+
+  it("keeps ICE servers empty when the room has none", () => {
+    const socket = new FakeSocket();
+    const signaling = useSignaling({
+      location: { protocol: "https:", host: "example.test" },
+      socketFactory: () => socket as unknown as WebSocket,
+    });
+
+    signaling.connect(null);
+    socket.open();
+    socket.receive({ type: "registered", id: "me", roomId: null, turns: [] });
+
+    expect(signaling.iceServers.value).toEqual([]);
     signaling.close();
   });
 });

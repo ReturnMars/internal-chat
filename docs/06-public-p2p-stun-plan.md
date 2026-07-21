@@ -131,16 +131,17 @@ stun-only
 no-tcp
 no-tls
 no-dtls
-no-cli
 no-multicast-peers
 log-file=stdout
 simple-log
+pidfile=/var/lib/coturn/turnserver.pid
 ```
 
 约束：
 
 - 不配置用户、密码、realm、relay IP 或 relay 端口，因为本期不开 TURN。
 - 不启用 `secure-stun`；浏览器的常规 ICE Binding 请求使用匿名 STUN。
+- coturn 4.14 默认关闭 CLI，不写已经弃用并产生错误日志的 `no-cli`。
 - 不启用 `log-binding`，避免记录每次 Binding 请求和放大日志压力。
 - 保留 coturn 默认的无效包丢弃行为。
 - 容器只映射 `3478:3478/udp`，不使用 host network。
@@ -152,7 +153,7 @@ STUN-only 仍是一个公开 UDP 服务，域名不能构成访问控制。浏�
 
 服务器无法稳定拉取国外镜像，也不允许在服务器构建。因此首次部署 coturn 时必须：
 
-1. 在本机确认并固定一个明确的 coturn 版本，不使用 `latest`。
+1. 固定官方 `coturn/coturn:4.14.0-alpine`，不使用 `latest`。
 2. 在本机构建或拉取 `linux/amd64` 镜像。
 3. 重标记为本地名称 `fgdx-stun:<version>`。
 4. 使用现有 `docker save | gzip | ssh docker load` 流程传到服务器。
