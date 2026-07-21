@@ -8,12 +8,10 @@ const props = withDefaults(
     id: string;
     name: string;
     size?: "sm" | "md" | "lg";
-    online?: boolean;
     status?: "connected" | "connecting" | "failed" | "waiting" | "me" | "none";
   }>(),
   {
     size: "md",
-    online: false,
     status: "none",
   },
 );
@@ -22,9 +20,9 @@ const tone = computed(() => avatarTone(props.id || props.name));
 const label = computed(() => initials(props.name, props.id.slice(0, 1) || "?"));
 
 const sizeClass = computed(() => {
-  if (props.size === "sm") return "size-8 text-xs";
-  if (props.size === "lg") return "size-12 text-base";
-  return "size-10 text-sm";
+  if (props.size === "sm") return "size-7 text-[11px]";
+  if (props.size === "lg") return "size-10 text-[13px]";
+  return "size-8 text-[12px]";
 });
 
 const dotClass = computed(() => {
@@ -35,19 +33,19 @@ const dotClass = computed(() => {
     case "failed":
       return "bg-destructive";
     case "connecting":
-      return "bg-warning animate-pulse";
+      return "bg-warning";
     case "waiting":
-      return "bg-muted-foreground/50";
+      return "bg-muted-foreground/40";
     default:
-      return props.online ? "bg-success" : "bg-muted-foreground/40";
+      return "bg-muted-foreground/40";
   }
 });
 </script>
 
 <template>
-  <div class="relative shrink-0">
+  <div class="relative inline-flex shrink-0">
     <div
-      class="grid place-items-center rounded-full font-semibold shadow-inner ring-2 ring-background"
+      class="grid place-items-center rounded-full font-medium leading-none"
       :class="sizeClass"
       :style="{ background: tone.bg, color: tone.fg }"
     >
@@ -55,7 +53,7 @@ const dotClass = computed(() => {
     </div>
     <span
       v-if="status !== 'none'"
-      class="absolute bottom-0 right-0 size-2.5 rounded-full ring-2 ring-background"
+      class="absolute -bottom-px -right-px size-2 rounded-full ring-2 ring-card"
       :class="dotClass"
     />
   </div>

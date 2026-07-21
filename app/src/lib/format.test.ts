@@ -11,13 +11,14 @@ describe("format", () => {
   });
 
   it("formats eta and clock", () => {
-    expect(formatEta(1024, 1024)).toBe("约 1 秒");
-    expect(formatEta(100, 0)).toBe("计算中…");
+    expect(formatEta(1024, 1024)).toBe("1s");
+    expect(formatEta(100, 0)).toBe("—");
     expect(formatClock(Date.UTC(2026, 0, 1, 12, 34))).toMatch(/\d{2}:\d{2}/);
   });
 
-  it("derives stable avatar tone and initials", () => {
-    expect(avatarTone("abc")).toEqual(avatarTone("abc"));
+  it("uses neutral avatar tone and initials", () => {
+    expect(avatarTone("abc")).toEqual(avatarTone("xyz"));
+    expect(avatarTone("abc").bg).toBe("#e8e8ed");
     expect(initials("MacBook")).toBe("M");
     expect(initials("小明")).toBe("小");
     expect(initials("")).toBe("?");

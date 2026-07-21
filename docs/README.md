@@ -15,6 +15,7 @@
 1. [产品功能与实际需求](./01-product-and-requirements.md)
 2. [重构方案](./02-refactoring-plan.md)
 3. [工程化方案](./03-engineering-plan.md)
+4. [视觉系统：工具定位](./04-visual-system.md)
 
 ## 已确认的核心决策
 

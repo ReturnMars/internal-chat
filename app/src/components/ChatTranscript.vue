@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from "vue";
-import { Check, Copy, Download, FileText, Image as ImageIcon, Link2, Sparkles } from "@lucide/vue";
+import { Check, Copy, Download, FileText, Image as ImageIcon, X } from "@lucide/vue";
 
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import type { ChatItem } from "@/composables/usePeers";
+import type { ChatItem, FileTransferStatus } from "@/composables/usePeers";
 import { formatBytes, formatClock } from "@/lib/format";
 import { linkify } from "@/lib/linkify";
 
@@ -14,17 +14,27 @@ const props = defineProps<{
   readyCount?: number;
 }>();
 
+const emit = defineEmits<{
+  accept: [messageId: string];
+  reject: [messageId: string];
+  cancel: [messageId: string];
+}>();
+
 const end = ref<HTMLElement | null>(null);
 const copiedId = ref<string | null>(null);
 let copyTimer: ReturnType<typeof setTimeout> | null = null;
 
-watch(
-  () => props.messages.length,
-  async () => {
-    await nextTick();
-    end.value?.scrollIntoView({ behavior: "smooth", block: "end" });
-  },
-);
+const scrollKey = () =>
+  props.messages
+    .map((item) =>
+      item.kind === "file" ? `${item.id}:${item.status}:${item.transferred}` : `${item.id}:text`,
+    )
+    .join("|");
+
+watch(scrollKey, async () => {
+  await nextTick();
+  end.value?.scrollIntoView({ behavior: "smooth", block: "end" });
+});
 
 async function copy(id: string, text: string) {
   try {
@@ -42,170 +52,276 @@ async function copy(id: string, text: string) {
 function isImage(mime: string, name: string) {
   return mime.startsWith("image/") || /\.(png|jpe?g|gif|webp|svg|bmp)$/i.test(name);
 }
+
+function statusLabel(status: FileTransferStatus, own: boolean) {
+  switch (status) {
+    case "waiting":
+      return "等待对方接收";
+    case "pending":
+      return "等待接收";
+    case "transferring":
+      return own ? "发送中" : "接收中";
+    case "done":
+      return own ? "已发送" : "已接收";
+    case "rejected":
+      return own ? "对方已拒绝" : "已拒绝";
+    case "cancelled":
+      return "已取消";
+    case "failed":
+      return "失败";
+  }
+}
+
+function statusClass(status: FileTransferStatus) {
+  switch (status) {
+    case "done":
+      return "text-success";
+    case "rejected":
+    case "failed":
+    case "cancelled":
+      return "text-destructive";
+    case "transferring":
+      return "text-[var(--link)]";
+    default:
+      return "text-muted-foreground";
+  }
+}
+
+function percent(message: Extract<ChatItem, { kind: "file" }>) {
+  if (!message.size) return 0;
+  return Math.min(100, Math.round((message.transferred / message.size) * 100));
+}
 </script>
 
 <template>
-  <ScrollArea class="min-h-0 flex-1">
-    <div class="mx-auto flex min-h-full max-w-3xl flex-col justify-end gap-4 px-4 py-6 sm:px-6">
+  <ScrollArea class="min-h-0 flex-1 bg-card">
+    <div class="mx-auto flex min-h-full max-w-[680px] flex-col px-4 sm:px-6">
       <div
         v-if="messages.length === 0"
-        class="my-auto flex flex-col items-center px-2 py-12 text-center"
+        class="flex flex-1 flex-col items-center justify-center py-12"
       >
-        <div
-          class="relative mb-6 grid size-16 place-items-center rounded-[1.35rem] bg-primary text-primary-foreground shadow-lg shadow-primary/25"
-        >
-          <Sparkles class="size-7" />
-          <span
-            class="absolute -right-1 -top-1 size-3 rounded-full bg-success ring-2 ring-background"
-          />
-        </div>
-        <h2 class="text-xl font-semibold tracking-tight">准备好了，发点东西吧</h2>
-        <p class="mt-2 max-w-md text-sm leading-6 text-muted-foreground">
-          无需安装、无需登录。文字会广播到频道内已连接设备；文件可选择一台或多台接收。
-        </p>
-
-        <ol class="mt-8 grid w-full max-w-lg gap-3 text-left sm:grid-cols-3">
-          <li class="app-surface rounded-2xl p-3.5">
-            <div
-              class="mb-2 grid size-7 place-items-center rounded-lg bg-primary/10 text-xs font-bold text-primary"
-            >
-              1
-            </div>
-            <p class="text-sm font-medium">打开页面</p>
-            <p class="mt-1 text-xs leading-5 text-muted-foreground">
-              另一台设备用浏览器访问同一地址
+        <div class="w-full max-w-sm text-center">
+          <h2 class="text-[15px] font-medium leading-[22px] tracking-tight">点对点传输</h2>
+          <p class="mt-2 text-[13px] leading-5 text-muted-foreground">
+            同网设备打开本页即可互发文字与文件。内容经 WebRTC 直传，不经服务端。
+          </p>
+          <div
+            class="mt-6 border-t border-border pt-5 text-left text-[12px] leading-5 text-muted-foreground"
+          >
+            <p class="flex gap-2">
+              <span class="w-4 shrink-0 tabular-nums text-foreground/40">1</span>
+              其他设备打开同一地址
             </p>
-          </li>
-          <li class="app-surface rounded-2xl p-3.5">
-            <div
-              class="mb-2 grid size-7 place-items-center rounded-lg bg-primary/10 text-xs font-bold text-primary"
-            >
-              2
-            </div>
-            <p class="text-sm font-medium">等待连接</p>
-            <p class="mt-1 text-xs leading-5 text-muted-foreground">右侧出现设备并显示「可发送」</p>
-          </li>
-          <li class="app-surface rounded-2xl p-3.5">
-            <div
-              class="mb-2 grid size-7 place-items-center rounded-lg bg-primary/10 text-xs font-bold text-primary"
-            >
-              3
-            </div>
-            <p class="text-sm font-medium">发送内容</p>
-            <p class="mt-1 text-xs leading-5 text-muted-foreground">输入文字、拖入文件或粘贴图片</p>
-          </li>
-        </ol>
-
-        <p
-          v-if="(readyCount ?? 0) > 0"
-          class="mt-6 inline-flex items-center gap-2 rounded-full bg-success/12 px-3 py-1.5 text-xs font-medium text-success"
-        >
-          <Link2 class="size-3.5" />
-          已有 {{ readyCount }} 台设备可接收
-        </p>
+            <p class="mt-1.5 flex gap-2">
+              <span class="w-4 shrink-0 tabular-nums text-foreground/40">2</span>
+              右侧状态变为「就绪」
+            </p>
+            <p class="mt-1.5 flex gap-2">
+              <span class="w-4 shrink-0 tabular-nums text-foreground/40">3</span>
+              发送文字或拖入文件
+            </p>
+          </div>
+          <p
+            v-if="(readyCount ?? 0) > 0"
+            class="mt-5 inline-flex h-7 items-center gap-1.5 rounded-full border border-border px-2.5 text-[12px] leading-4 text-foreground"
+          >
+            <span class="size-1.5 rounded-full bg-success" />
+            {{ readyCount }} 台就绪，可直接发送
+          </p>
+        </div>
       </div>
 
-      <article
-        v-for="message in messages"
-        :key="message.id"
-        class="group flex max-w-[min(100%,28rem)] flex-col gap-1 sm:max-w-[min(100%,32rem)]"
-        :class="message.own ? 'ml-auto items-end' : 'items-start'"
-      >
-        <div class="flex items-center gap-2 px-1 text-[11px] text-muted-foreground">
-          <span class="font-medium text-foreground/70">
-            {{ message.own ? "我" : displayName(message.from) }}
-          </span>
-          <span>{{ formatClock(message.createdAt) }}</span>
-        </div>
-
-        <div
-          v-if="message.kind === 'text'"
-          class="relative rounded-2xl px-4 py-3 text-[15px] leading-6 shadow-sm"
-          :class="
-            message.own
-              ? 'rounded-br-md bg-primary text-primary-foreground shadow-primary/15'
-              : 'rounded-bl-md border border-border/80 bg-card'
-          "
-        >
-          <p class="whitespace-pre-wrap break-words">
-            <template v-for="(token, index) in linkify(message.text)" :key="index">
-              <a
-                v-if="token.kind === 'link'"
-                :href="token.value"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="inline-flex items-center gap-0.5 font-medium underline decoration-current/40 underline-offset-4 hover:decoration-current"
-                >{{ token.value }}</a
+      <template v-else>
+        <div class="min-h-3 flex-1" aria-hidden="true" />
+        <div class="flex flex-col gap-4 pb-4 pt-2">
+          <article
+            v-for="message in messages"
+            :key="message.id"
+            class="group flex w-full flex-col gap-1"
+            :class="message.own ? 'items-end' : 'items-start'"
+          >
+            <div class="flex h-4 items-center gap-2 text-[11px] leading-4 text-muted-foreground">
+              <span>{{ message.own ? "本机" : displayName(message.from) }}</span>
+              <span class="tabular-nums">{{ formatClock(message.createdAt) }}</span>
+              <span
+                v-if="message.kind === 'file' && message.own && message.peerId"
+                class="truncate"
               >
-              <template v-else>{{ token.value }}</template>
-            </template>
-          </p>
-          <Button
-            v-if="!message.own"
-            variant="secondary"
-            size="icon-sm"
-            class="absolute -right-10 top-1/2 hidden -translate-y-1/2 shadow-sm group-hover:inline-flex"
-            :title="copiedId === message.id ? '已复制' : '复制文字'"
-            @click="copy(message.id, message.text)"
-          >
-            <Check v-if="copiedId === message.id" class="size-3.5 text-success" />
-            <Copy v-else class="size-3.5" />
-          </Button>
-        </div>
+                → {{ displayName(message.peerId) }}
+              </span>
+            </div>
 
-        <div
-          v-else
-          class="w-full min-w-64 overflow-hidden rounded-2xl border border-border/80 bg-card shadow-sm"
-          :class="message.own ? 'rounded-br-md' : 'rounded-bl-md'"
-        >
-          <a
-            v-if="message.url && isImage(message.mime, message.name)"
-            :href="message.url"
-            target="_blank"
-            class="block bg-muted/40"
-          >
-            <img
-              :src="message.url"
-              :alt="message.name"
-              class="max-h-72 w-full object-contain sm:object-cover"
-            />
-          </a>
-          <div class="flex items-center gap-3 p-3.5">
             <div
-              class="grid size-11 shrink-0 place-items-center rounded-xl"
+              v-if="message.kind === 'text'"
+              class="relative max-w-[min(100%,22rem)] rounded-md px-3 py-2 text-[13px] leading-5 sm:max-w-[26rem]"
               :class="
-                isImage(message.mime, message.name)
-                  ? 'bg-sky-500/12 text-sky-700'
-                  : 'bg-primary/10 text-primary'
+                message.own
+                  ? 'bg-primary text-primary-foreground'
+                  : 'border border-border bg-background text-foreground'
               "
             >
-              <ImageIcon v-if="isImage(message.mime, message.name)" class="size-5" />
-              <FileText v-else class="size-5" />
-            </div>
-            <div class="min-w-0 flex-1">
-              <p class="truncate text-sm font-medium" :title="message.name">{{ message.name }}</p>
-              <p class="mt-0.5 text-xs text-muted-foreground">
-                {{ formatBytes(message.size) }}
-                <span v-if="message.own"> · 已发送</span>
-                <span v-else-if="message.url"> · 可下载</span>
+              <p class="whitespace-pre-wrap break-words">
+                <template v-for="(token, index) in linkify(message.text)" :key="index">
+                  <a
+                    v-if="token.kind === 'link'"
+                    :href="token.value"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="underline underline-offset-2"
+                    :class="
+                      message.own
+                        ? 'decoration-white/40'
+                        : 'text-[var(--link)] decoration-[var(--link)]/40'
+                    "
+                    >{{ token.value }}</a
+                  >
+                  <template v-else>{{ token.value }}</template>
+                </template>
               </p>
+              <Button
+                v-if="!message.own"
+                variant="outline"
+                size="icon-sm"
+                class="absolute -right-9 top-1/2 hidden size-7 -translate-y-1/2 bg-card group-hover:inline-flex"
+                :title="copiedId === message.id ? '已复制' : '复制'"
+                @click="copy(message.id, message.text)"
+              >
+                <Check v-if="copiedId === message.id" class="size-3.5 text-success" />
+                <Copy v-else class="size-3.5" />
+              </Button>
             </div>
-            <Button
-              v-if="message.url"
-              variant="outline"
-              size="icon"
-              as="a"
-              :href="message.url"
-              :download="message.name"
-              title="下载文件"
-              class="shrink-0"
+
+            <!-- File as message: status + progress + actions on the card -->
+            <div
+              v-else
+              class="w-full max-w-[min(100%,22rem)] overflow-hidden rounded-md border border-border bg-background sm:max-w-[26rem]"
             >
-              <Download class="size-4" />
-            </Button>
-          </div>
+              <a
+                v-if="
+                  message.url && isImage(message.mime, message.name) && message.status === 'done'
+                "
+                :href="message.url"
+                target="_blank"
+                class="block border-b border-border bg-muted/40"
+              >
+                <img
+                  :src="message.url"
+                  :alt="message.name"
+                  class="max-h-56 w-full object-contain"
+                />
+              </a>
+
+              <div class="px-3 py-2.5">
+                <div class="flex items-start gap-2.5">
+                  <div
+                    class="mt-0.5 grid size-8 shrink-0 place-items-center rounded bg-muted text-muted-foreground"
+                  >
+                    <ImageIcon v-if="isImage(message.mime, message.name)" class="size-4" />
+                    <FileText v-else class="size-4" />
+                  </div>
+                  <div class="min-w-0 flex-1">
+                    <p class="truncate text-[13px] font-medium leading-5" :title="message.name">
+                      {{ message.name }}
+                    </p>
+                    <p class="mt-0.5 text-[11px] leading-4">
+                      <span class="text-muted-foreground">{{ formatBytes(message.size) }}</span>
+                      <span class="text-muted-foreground"> · </span>
+                      <span :class="statusClass(message.status)">
+                        {{ statusLabel(message.status, message.own) }}
+                      </span>
+                      <template v-if="message.status === 'transferring'">
+                        <span class="text-muted-foreground"> · </span>
+                        <span class="tabular-nums text-muted-foreground"
+                          >{{ percent(message) }}%</span
+                        >
+                      </template>
+                    </p>
+                  </div>
+                  <Button
+                    v-if="message.status === 'done' && message.url"
+                    variant="ghost"
+                    size="icon-sm"
+                    as="a"
+                    :href="message.url"
+                    :download="message.name"
+                    title="下载"
+                    class="size-7 shrink-0"
+                  >
+                    <Download class="size-3.5" />
+                  </Button>
+                </div>
+
+                <!-- Progress for waiting / transferring -->
+                <div
+                  v-if="message.status === 'waiting' || message.status === 'transferring'"
+                  class="mt-2.5"
+                >
+                  <div class="h-1 w-full overflow-hidden rounded-full bg-muted">
+                    <div
+                      class="h-full rounded-full bg-[var(--link)] transition-[width] duration-150 ease-linear"
+                      :class="message.status === 'waiting' ? 'animate-pulse w-1/5' : ''"
+                      :style="
+                        message.status === 'transferring'
+                          ? { width: `${percent(message)}%` }
+                          : undefined
+                      "
+                    />
+                  </div>
+                  <div
+                    v-if="message.status === 'transferring'"
+                    class="mt-1 flex justify-between font-mono-ui text-muted-foreground tabular-nums"
+                  >
+                    <span
+                      >{{ formatBytes(message.transferred) }} /
+                      {{ formatBytes(message.size) }}</span
+                    >
+                    <span>{{ percent(message) }}%</span>
+                  </div>
+                </div>
+
+                <!-- Incoming: accept / reject -->
+                <div v-if="message.status === 'pending'" class="mt-2.5 flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    class="h-7 flex-1 text-[12px]"
+                    @click="emit('reject', message.id)"
+                  >
+                    拒绝
+                  </Button>
+                  <Button
+                    size="sm"
+                    class="h-7 flex-1 text-[12px]"
+                    @click="emit('accept', message.id)"
+                  >
+                    接收
+                  </Button>
+                </div>
+
+                <!-- Outgoing: cancel while waiting / transferring -->
+                <div
+                  v-else-if="
+                    message.own &&
+                    (message.status === 'waiting' || message.status === 'transferring')
+                  "
+                  class="mt-2.5 flex justify-end"
+                >
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    class="h-7 px-2.5 text-[12px]"
+                    @click="emit('cancel', message.id)"
+                  >
+                    <X class="size-3.5" />
+                    取消
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </article>
+          <div ref="end" class="h-px shrink-0" />
         </div>
-      </article>
-      <div ref="end" class="h-px shrink-0" />
+      </template>
     </div>
   </ScrollArea>
 </template>

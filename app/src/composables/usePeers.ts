@@ -1,7 +1,6 @@
 import { computed, getCurrentScope, onScopeDispose, ref, watch, type Ref } from "vue";
 
 import { PeerSession, shouldInitiate, type PeerCallbacks, type ReceivedFile } from "@/lib/peer";
-import type { FileOffer } from "@/lib/fileTransfer";
 import type { PublicUser, ServerMessage } from "@/lib/protocol";
 
 type SignalMessage = Extract<ServerMessage, { type: "offer" | "answer" | "candidate" }>;
@@ -30,6 +29,16 @@ interface PeerOptions {
   sessionFactory?: (id: string, iceServers: RTCIceServer[], callbacks: PeerCallbacks) => PeerLike;
 }
 
+/** Lifecycle of a file shown as a transcript message. */
+export type FileTransferStatus =
+  | "waiting" // outgoing: waiting for peer accept
+  | "pending" // incoming: needs accept / reject
+  | "transferring"
+  | "done"
+  | "rejected"
+  | "cancelled"
+  | "failed";
+
 export type ChatItem =
   | { id: string; kind: "text"; from: string; own: boolean; text: string; createdAt: number }
   | {
@@ -42,20 +51,17 @@ export type ChatItem =
       mime: string;
       url?: string;
       createdAt: number;
+      status: FileTransferStatus;
+      /** Bytes transferred so far */
+      transferred: number;
+      /** Peer this transfer is with (useful for multi-recipient send) */
+      peerId: string;
+      transferId?: string;
     };
 
-export interface IncomingOffer {
-  peerId: string;
-  offer: FileOffer;
+interface FileDecision {
   accept: () => void;
   reject: () => void;
-}
-
-export interface TransferProgress {
-  peerId: string;
-  name: string;
-  sent: number;
-  total: number;
 }
 
 export function usePeers(signaling: SignalingPeerApi, options: PeerOptions = {}) {
@@ -66,17 +72,44 @@ export function usePeers(signaling: SignalingPeerApi, options: PeerOptions = {})
   const sessions = new Map<string, PeerLike>();
   const peerStates = ref<Record<string, RTCPeerConnectionState | "disconnected">>({});
   const messages = ref<ChatItem[]>([]);
-  const incomingOffer = ref<IncomingOffer | null>(null);
-  const incomingProgress = ref<{ peerId: string; received: number; total: number } | null>(null);
-  const transfer = ref<TransferProgress | null>(null);
   const transferError = ref<string | null>(null);
+  const decisions = new Map<string, FileDecision>();
   let activeTransferPeer: PeerLike | null = null;
+  let activeOutgoingMessageId: string | null = null;
 
   const connectedIds = computed(() =>
     Object.entries(peerStates.value)
       .filter(([, state]) => state === "connected")
       .map(([id]) => id),
   );
+
+  /** True while any file is waiting accept or actively transferring. */
+  const fileBusy = computed(() =>
+    messages.value.some(
+      (item) =>
+        item.kind === "file" &&
+        (item.status === "waiting" || item.status === "pending" || item.status === "transferring"),
+    ),
+  );
+
+  function patchFile(id: string, patch: Partial<Extract<ChatItem, { kind: "file" }>>) {
+    const index = messages.value.findIndex((item) => item.id === id && item.kind === "file");
+    if (index < 0) return;
+    const current = messages.value[index];
+    if (current?.kind !== "file") return;
+    messages.value[index] = { ...current, ...patch };
+  }
+
+  function findIncomingFileMessage(peerId: string, transferId?: string) {
+    return messages.value.find(
+      (item) =>
+        item.kind === "file" &&
+        !item.own &&
+        item.from === peerId &&
+        (transferId ? item.transferId === transferId : true) &&
+        (item.status === "pending" || item.status === "transferring"),
+    );
+  }
 
   function addText(from: string, text: string, own = false) {
     messages.value.push({
@@ -87,21 +120,6 @@ export function usePeers(signaling: SignalingPeerApi, options: PeerOptions = {})
       text,
       createdAt: Date.now(),
     });
-  }
-
-  function addFile(from: string, file: ReceivedFile) {
-    messages.value.push({
-      id: crypto.randomUUID(),
-      kind: "file",
-      from,
-      own: false,
-      name: file.name,
-      size: file.size,
-      mime: file.mime,
-      url: URL.createObjectURL(file.blob),
-      createdAt: Date.now(),
-    });
-    incomingProgress.value = null;
   }
 
   function ensureSession(id: string) {
@@ -116,16 +134,78 @@ export function usePeers(signaling: SignalingPeerApi, options: PeerOptions = {})
       },
       onText: (text) => addText(id, text),
       onFileOffer: (offer, decision) => {
-        if (incomingOffer.value) return decision.reject();
-        incomingOffer.value = { peerId: id, offer, ...decision };
+        // Protocol allows one pending offer at a time.
+        const hasPending = messages.value.some(
+          (item) => item.kind === "file" && item.status === "pending",
+        );
+        if (hasPending || decisions.size > 0) return decision.reject();
+
+        const messageId = crypto.randomUUID();
+        decisions.set(messageId, decision);
+        messages.value.push({
+          id: messageId,
+          kind: "file",
+          from: id,
+          own: false,
+          name: offer.name,
+          size: offer.size,
+          mime: offer.mime,
+          createdAt: Date.now(),
+          status: "pending",
+          transferred: 0,
+          peerId: id,
+          transferId: offer.transferId,
+        });
       },
-      onFileReceived: (file) => addFile(id, file),
+      onFileReceived: (file: ReceivedFile) => {
+        const existing = findIncomingFileMessage(id, file.transferId);
+        const url = URL.createObjectURL(file.blob);
+        if (existing && existing.kind === "file") {
+          if (existing.id) decisions.delete(existing.id);
+          patchFile(existing.id, {
+            status: "done",
+            transferred: file.size,
+            url,
+            name: file.name,
+            size: file.size,
+            mime: file.mime,
+          });
+          return;
+        }
+        messages.value.push({
+          id: crypto.randomUUID(),
+          kind: "file",
+          from: id,
+          own: false,
+          name: file.name,
+          size: file.size,
+          mime: file.mime,
+          url,
+          createdAt: Date.now(),
+          status: "done",
+          transferred: file.size,
+          peerId: id,
+          transferId: file.transferId,
+        });
+      },
       onReceiveProgress: (received, total) => {
-        incomingProgress.value = { peerId: id, received, total };
+        const existing = findIncomingFileMessage(id);
+        if (existing && existing.kind === "file") {
+          patchFile(existing.id, {
+            status: "transferring",
+            transferred: received,
+            size: total || existing.size,
+          });
+        }
       },
       onReceiveCancelled: () => {
-        if (incomingOffer.value?.peerId === id) incomingOffer.value = null;
-        if (incomingProgress.value?.peerId === id) incomingProgress.value = null;
+        const existing = findIncomingFileMessage(id);
+        if (existing && existing.kind === "file") {
+          decisions.delete(existing.id);
+          if (existing.status === "pending" || existing.status === "transferring") {
+            patchFile(existing.id, { status: "cancelled" });
+          }
+        }
       },
     };
     const session = sessionFactory(id, signaling.iceServers.value, callbacks);
@@ -188,48 +268,88 @@ export function usePeers(signaling: SignalingPeerApi, options: PeerOptions = {})
 
   async function sendFile(file: File, peerIds: string[]) {
     transferError.value = null;
+    const previewUrl = URL.createObjectURL(file);
+
     try {
       for (const peerId of peerIds) {
         const session = sessions.get(peerId);
         if (!session) throw new Error("接收方尚未连接");
+
+        const messageId = crypto.randomUUID();
+        activeOutgoingMessageId = messageId;
         activeTransferPeer = session;
-        transfer.value = { peerId, name: file.name, sent: 0, total: file.size };
-        await session.sendFile(file, (sent, total) => {
-          transfer.value = { peerId, name: file.name, sent, total };
+
+        messages.value.push({
+          id: messageId,
+          kind: "file",
+          from: signaling.meId.value,
+          own: true,
+          name: file.name,
+          size: file.size,
+          mime: file.type,
+          url: previewUrl,
+          createdAt: Date.now(),
+          status: "waiting",
+          transferred: 0,
+          peerId,
         });
+
+        try {
+          await session.sendFile(file, (sent, total) => {
+            patchFile(messageId, {
+              status: "transferring",
+              transferred: sent,
+              size: total,
+            });
+          });
+          patchFile(messageId, {
+            status: "done",
+            transferred: file.size,
+          });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "文件发送失败";
+          if (/reject/i.test(message)) patchFile(messageId, { status: "rejected" });
+          else if (/cancel/i.test(message)) patchFile(messageId, { status: "cancelled" });
+          else {
+            patchFile(messageId, { status: "failed" });
+            transferError.value = message;
+            throw error;
+          }
+        } finally {
+          if (activeOutgoingMessageId === messageId) {
+            activeOutgoingMessageId = null;
+            activeTransferPeer = null;
+          }
+        }
       }
-      messages.value.push({
-        id: crypto.randomUUID(),
-        kind: "file",
-        from: signaling.meId.value,
-        own: true,
-        name: file.name,
-        size: file.size,
-        mime: file.type,
-        url: URL.createObjectURL(file),
-        createdAt: Date.now(),
-      });
     } catch (error) {
-      transferError.value = error instanceof Error ? error.message : "文件发送失败";
+      if (!transferError.value) {
+        transferError.value = error instanceof Error ? error.message : "文件发送失败";
+      }
       throw error;
-    } finally {
-      activeTransferPeer = null;
-      transfer.value = null;
     }
   }
 
-  function cancelTransfer() {
+  function cancelTransfer(messageId?: string) {
+    const id = messageId ?? activeOutgoingMessageId;
+    if (id) patchFile(id, { status: "cancelled" });
     activeTransferPeer?.cancelFile();
   }
 
-  function acceptIncoming() {
-    incomingOffer.value?.accept();
-    incomingOffer.value = null;
+  function acceptIncoming(messageId: string) {
+    const decision = decisions.get(messageId);
+    if (!decision) return;
+    decision.accept();
+    decisions.delete(messageId);
+    patchFile(messageId, { status: "transferring", transferred: 0 });
   }
 
-  function rejectIncoming() {
-    incomingOffer.value?.reject();
-    incomingOffer.value = null;
+  function rejectIncoming(messageId: string) {
+    const decision = decisions.get(messageId);
+    if (!decision) return;
+    decision.reject();
+    decisions.delete(messageId);
+    patchFile(messageId, { status: "rejected" });
   }
 
   function close() {
@@ -237,6 +357,7 @@ export function usePeers(signaling: SignalingPeerApi, options: PeerOptions = {})
     stopSignals();
     sessions.forEach((session) => session.close());
     sessions.clear();
+    decisions.clear();
     for (const message of messages.value) {
       if (message.kind === "file" && message.url) URL.revokeObjectURL(message.url);
     }
@@ -248,10 +369,8 @@ export function usePeers(signaling: SignalingPeerApi, options: PeerOptions = {})
     peerStates,
     connectedIds,
     messages,
-    incomingOffer,
-    incomingProgress,
-    transfer,
     transferError,
+    fileBusy,
     sendText,
     sendFile,
     cancelTransfer,
