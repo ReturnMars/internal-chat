@@ -67,7 +67,7 @@ git log -3 --oneline --decorate
 继续发布必须同时满足：
 
 - 工作区没有未知或未提交改动。
-- 当前分支是生产分支 `master`，并与 `origin/master` 同步。
+- 当前分支是生产分支 `main`，并与 `origin/main` 同步。
 - `v$RELEASE_VERSION` 在本地和远端都不存在。
 - `RELEASE_VERSION` 大于当前版本。
 
@@ -154,7 +154,7 @@ git add app/package.json
 git diff --cached --check
 git commit -m "chore: release $RELEASE_VERSION"
 git tag -a "v$RELEASE_VERSION" -m "Release $RELEASE_VERSION"
-git push origin master "v$RELEASE_VERSION"
+git push origin main "v$RELEASE_VERSION"
 ```
 
 ## 6. 传输并部署
