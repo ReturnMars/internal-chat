@@ -1,8 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from "vue";
 import { Check, Copy, Download, FileText, Image as ImageIcon, RotateCcw, X } from "@lucide/vue";
+import QRCode from "qrcode";
 
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ChatItem, FileTransferStatus } from "@/composables/usePeers";
@@ -27,6 +35,8 @@ const emit = defineEmits<{
 const end = ref<HTMLElement | null>(null);
 const copiedId = ref<string | null>(null);
 const pageUrlCopied = ref(false);
+const pageQrDataUrl = ref("");
+const qrPreviewOpen = ref(false);
 let copyTimer: ReturnType<typeof setTimeout> | null = null;
 let pageUrlCopyTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -35,6 +45,28 @@ const pageUrl = computed(() => {
   if (typeof window === "undefined") return "";
   return window.location.href;
 });
+
+watch(
+  pageUrl,
+  async (url) => {
+    if (!url) {
+      pageQrDataUrl.value = "";
+      return;
+    }
+    try {
+      // Ink modules on white — matches --ink; high-res for preview, scaled down in empty state.
+      pageQrDataUrl.value = await QRCode.toDataURL(url, {
+        width: 512,
+        margin: 1,
+        color: { dark: "#151b23", light: "#ffffff" },
+        errorCorrectionLevel: "M",
+      });
+    } catch {
+      pageQrDataUrl.value = "";
+    }
+  },
+  { immediate: true },
+);
 
 const scrollKey = () =>
   props.messages
@@ -149,21 +181,48 @@ function canResendMessage(message: Extract<ChatItem, { kind: "file" }>) {
               <span class="w-4 shrink-0 tabular-nums text-foreground/40">1</span>
               <div class="min-w-0 flex-1">
                 <p>其他设备打开此地址</p>
-                <button
-                  type="button"
-                  class="mt-1.5 flex w-full items-center gap-1.5 rounded-md border border-border bg-muted/60 px-2 py-1.5 text-left transition hover:border-primary/30 hover:bg-accent"
-                  :title="pageUrlCopied ? '已复制' : '点击复制'"
-                  @click="copyPageUrl"
-                >
-                  <span class="min-w-0 flex-1 truncate font-mono-ui text-foreground">{{
-                    pageUrl
-                  }}</span>
-                  <Check v-if="pageUrlCopied" class="size-3.5 shrink-0 text-primary" />
-                  <Copy v-else class="size-3.5 shrink-0 text-muted-foreground" />
-                </button>
+                <!-- URL + QR as one quiet invite surface -->
+                <div class="mt-1.5 overflow-hidden rounded-md border border-border">
+                  <button
+                    type="button"
+                    class="flex w-full items-center gap-2 border-b border-border bg-muted/50 px-2.5 py-2 text-left transition hover:bg-accent/70"
+                    :title="pageUrlCopied ? '已复制' : '点击复制'"
+                    @click="copyPageUrl"
+                  >
+                    <span
+                      class="min-w-0 flex-1 truncate font-mono-ui text-[12px] leading-4 text-foreground"
+                      >{{ pageUrl }}</span
+                    >
+                    <span
+                      class="inline-flex size-6 shrink-0 items-center justify-center"
+                      :class="pageUrlCopied ? 'text-primary' : 'text-muted-foreground'"
+                      aria-hidden="true"
+                    >
+                      <Check v-if="pageUrlCopied" class="size-3.5" />
+                      <Copy v-else class="size-3.5" />
+                    </span>
+                  </button>
+                  <button
+                    v-if="pageQrDataUrl"
+                    type="button"
+                    class="flex w-full cursor-zoom-in items-center justify-center bg-card px-3 py-3 transition hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                    title="点击放大"
+                    aria-label="放大二维码"
+                    @click="qrPreviewOpen = true"
+                  >
+                    <img
+                      :src="pageQrDataUrl"
+                      alt="页面地址二维码"
+                      class="pointer-events-none block size-[108px] opacity-[0.92]"
+                      width="108"
+                      height="108"
+                      draggable="false"
+                    />
+                  </button>
+                </div>
               </div>
             </div>
-            <p class="mt-2.5 flex gap-2">
+            <p class="mt-3.5 flex gap-2">
               <span class="w-4 shrink-0 tabular-nums text-foreground/40">2</span>
               右侧状态变为「就绪」
             </p>
@@ -400,4 +459,37 @@ function canResendMessage(message: Extract<ChatItem, { kind: "file" }>) {
       </template>
     </div>
   </ScrollArea>
+
+  <Dialog v-model:open="qrPreviewOpen">
+    <DialogContent class="gap-3 rounded-lg p-4 sm:max-w-[min(100%,20rem)] sm:p-5">
+      <DialogHeader class="gap-1 space-y-0 pr-6 text-left">
+        <DialogTitle class="text-[15px] font-medium leading-[22px]">扫码加入</DialogTitle>
+        <DialogDescription class="truncate font-mono-ui text-[12px] leading-4">
+          {{ pageUrl }}
+        </DialogDescription>
+      </DialogHeader>
+      <div class="flex items-center justify-center rounded-md border border-border bg-white p-4">
+        <img
+          v-if="pageQrDataUrl"
+          :src="pageQrDataUrl"
+          alt="页面地址二维码（放大）"
+          class="block size-[240px] max-w-full"
+          width="240"
+          height="240"
+          draggable="false"
+        />
+      </div>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        class="h-8 w-full text-[12px]"
+        @click="copyPageUrl"
+      >
+        <Check v-if="pageUrlCopied" class="size-3.5 text-primary" />
+        <Copy v-else class="size-3.5" />
+        {{ pageUrlCopied ? "已复制地址" : "复制地址" }}
+      </Button>
+    </DialogContent>
+  </Dialog>
 </template>
